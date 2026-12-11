@@ -145,7 +145,8 @@
   var SCOTUS_REPORTERS = ["U.S.", "S. Ct.", "L. Ed.", "L. Ed. 2d"];
 
   var HISTORY_PHRASES = [
-    "aff'd in part, rev'd in part", "aff'd", "aff'g", "rev'd", "rev'g", "cert. denied",
+    "aff'd in part, rev'd in part", "aff'd in part, vacated in part", "rev'd in part, vacated in part",
+    "aff'd in part", "rev'd in part", "vacated in part", "aff'd", "aff'g", "rev'd", "rev'g", "cert. denied",
     "cert. granted", "cert. dismissed", "vacated", "vacating", "modified", "overruled by",
     "abrogated by", "superseded by statute", "appeal dismissed", "reh'g denied",
     "reh'g granted", "withdrawn", "remanded"
@@ -319,7 +320,9 @@
 
   function sectionMark(sec) {
     sec = clean(sec).replace(/^§+\s*/, "").replace(/\s+to\s+/g, "–");
-    var multi = /[,–&]/.test(sec);
+    // Several subsections of one section take one symbol: § 512(c), (i) (Rule 3.3(b)).
+    var parts = sec.split(/\s*[,–&]\s*/);
+    var multi = parts.length > 1 && !parts.slice(1).every(function (x) { return /^\(/.test(x); });
     return (multi ? "§§ " : "§ ") + sec;
   }
 
@@ -391,10 +394,17 @@
     return s;
   };
 
+  // Law review footnotes set state codes in small caps ("Cal. Penal Code"), but the federal
+  // codes (U.S.C., C.F.R.) and statutes cited by name ("Copyright Act") stay roman.
+  function codeInSmallCaps(code) {
+    var c = clean(code);
+    return !!c && !/^(U\.S\.C\.(A\.|S\.)?|C\.F\.R\.)$/.test(c) && !/\bAct\b|Pub\. ?L\.|^Stat\.$/.test(c);
+  }
+
   builders.statute = function (d, mode) {
     var s = [];
     if (clean(d.title)) s.push(seg(clean(d.title) + " "));
-    s.push(seg(clean(d.code) || "U.S.C.", mode === "review" ? "sc" : null));
+    s.push(seg(clean(d.code) || "U.S.C.", mode === "review" && codeInSmallCaps(d.code) ? "sc" : null));
     s.push(seg(" " + sectionMark(d.section)));
     var inner = [clean(d.publisher), clean(d.year)].filter(Boolean).join(" ");
     if (inner) s.push(seg(" (" + inner + ")"));
@@ -405,7 +415,7 @@
   builders.regulation = function (d, mode) {
     var s = [];
     if (clean(d.title)) s.push(seg(clean(d.title) + " "));
-    s.push(seg(clean(d.code) || "C.F.R.", mode === "review" ? "sc" : null));
+    s.push(seg(clean(d.code) || "C.F.R.", mode === "review" && codeInSmallCaps(d.code) ? "sc" : null));
     s.push(seg(" " + sectionMark(d.section)));
     if (clean(d.year)) s.push(seg(" (" + clean(d.year) + ")"));
     if (clean(d.parenthetical)) s.push(seg(paren(d.parenthetical)));
@@ -442,6 +452,7 @@
     if (clean(d.pin)) tail += ", " + clean(d.pin);
     if (clean(d.year)) tail += " (" + clean(d.year) + ")";
     tail += paren(d.parenthetical);
+    if (clean(d.url)) tail += ", " + clean(d.url);
     s.push(seg(tail));
     return s;
   };
@@ -670,7 +681,7 @@
     if ((m = rest.match(pinRe))) { out.pin = normPin(m[1]); rest = rest.slice(m[0].length); }
     var parRe = new RegExp("^,\\s*\\d+\\s+" + REPORTER_TOKEN + "\\s+\\d+(?:,\\s*(?:at\\s*)?\\*?\\d+(?:[-–]\\*?\\d+)?(?!\\d)(?!\\s+[A-Z]))?");
     while ((m = rest.match(parRe))) { out.parallel++; rest = rest.slice(m[0].length); }
-    if ((m = rest.match(/^\s*\(([^()]*)\)/))) {
+    if ((m = rest.match(/^\s*\(([^()]*)\)/)) && !(!/\d{4}/.test(m[1]) && /\bJJ?\.|dissent|concurr|plurality|per curiam|opinion/i.test(m[1]))) {
       out.paren = parseCourtParen(m[1]);
       rest = rest.slice(m[0].length);
     }
@@ -794,10 +805,16 @@
     return res;
   }
 
+  function looksLikeCodeName(name) {
+    var words = clean(name).split(" ");
+    if (words.length > 7) return false;
+    return words.every(function (w) { return /^[A-Z0-9&]/.test(w) || /^(of|and|the|for|on|in|&)$/.test(w); });
+  }
+
   function parseStatute(text) {
     var m, res;
     // Section number, keeping subsections like 2000e-2(a)(1) but not a following "(West 2023)".
-    var SEC = "\\s*(§§?)\\s*([^\\s(,;]+(?:\\([^)\\s]*\\))*(?:\\s*(?:to|–)\\s*[^\\s(,;]+(?:\\([^)\\s]*\\))*)?(?:\\s+et\\s+seq\\.)?)";
+    var SEC = "\\s*(§§?)\\s*([^\\s(,;]+(?:\\([^)\\s]*\\))*(?:,\\s*\\([^)\\s]*\\)(?:\\([^)\\s]*\\))*)*(?:\\s*(?:to|–)\\s*[^\\s(,;]+(?:\\([^)\\s]*\\))*)?(?:\\s+et\\s+seq\\.)?)";
     var yearAfter = function (rest) { var y = rest.match(/^\s*\(([^)]*?)(\d{4})?\)/); return y ? { pub: clean(y[1]), year: y[2] || "", len: y[0].length } : null; };
     var place = function (r, m, after) {
       r.lead = text.slice(0, m.index);
@@ -831,7 +848,7 @@
     }
     // Anything else with a section sign: keep the code name as given.
     m = text.match(new RegExp("(?:^|\\s)(?:(\\d+)\\s+)?([A-Z][A-Za-z. &']*?)\\s*" + SEC.slice(3)));
-    if (m && /[A-Za-z]/.test(m[2])) {
+    if (m && /[A-Za-z]/.test(m[2]) && looksLikeCodeName(m[2])) {
       var after2 = yearAfter(text.slice(m.index + m[0].length));
       res = { type: "statute", data: { title: m[1] || "", code: clean(m[2]), section: m[4],
         publisher: after2 && after2.pub ? after2.pub : "", year: after2 ? after2.year : "" },
@@ -846,12 +863,14 @@
   function parseArticle(text) {
     var line = text.split("\n").map(clean).filter(Boolean).pop() || "";
     line = line.replace(SIGNAL_RE, "").replace(/\.$/, "");
+    var url = "", um = line.match(/,\s*(https?:\/\/\S+?)\.?$/);
+    if (um) { url = um[1]; line = line.slice(0, um.index); }
     var m = line.match(/^(.+?),\s+(.+),\s+(\d+)\s+(.+?)\s+(\d+)(?:,\s*(\d+(?:\s*[-–]\s*\d+)?(?:\s*nn?\.\s*\d+(?:[-–]\d+)?)?))?(?:\s*\((?:[^()]*?\s)?(\d{4})\))?(?:\s*\((.+)\))?/);
     if (!m || / v\. /.test(m[1] + m[2])) return null;
     if (!/(L\.|Rev\.|J\.|Law|Review|Journal|Q\.)/.test(m[4])) return null;
     var res = { type: "article", data: { authors: m[1].replace(/\s+&\s+/g, "; ").replace(/\s+and\s+/g, "; "), title: m[2],
       volume: m[3], journal: m[4], journalAbbr: /\b(Law|Review|Journal)\b/.test(m[4]) ? abbreviateJournal(m[4]) : m[4],
-      page: m[5], pin: normPin(m[6]), year: m[7] || "", parenthetical: m[8] || "" }, notes: [], missing: {} };
+      page: m[5], pin: normPin(m[6]), year: m[7] || "", parenthetical: m[8] || "", url: url }, notes: [], missing: {} };
     if (/\b(Law|Review|Journal)\b/.test(m[4])) res.notes.push("Abbreviated the journal name: " + res.data.journalAbbr + ".");
     if (/\set al\.?$/.test(m[1])) res.notes.push("Kept \"et al.\" from the paste. Add the other authors if you want them listed.");
     if (!res.data.pin) res.missing.pin = "Add the page you're citing, if you're citing a specific point.";
@@ -1036,11 +1055,19 @@
 
   function articleKey(title) { return clean(title).toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim(); }
 
+  var NO_FULL_CITE = "No full citation of this case appears before this point. Cite a case in full the first time it's cited (Rule 10.9).";
+  var JOURNAL_RE = /(L\.|Rev\.|J\.|Q\.)\s*$|L\. ?Rev|L\.J/;
+
   function checkDocument(blocks, mode) {
     mode = mode || "court";
     var issues = [], checked = 0;
     var seenCases = [];         // { vr, names: [] }
-    var seenArticles = [];      // { title, author, footnote }
+    var seenArticles = [];      // { key, author, footnote, vj }
+    function findArticle(vol, journal) {
+      var vj = vol + " " + squash(journal).replace(/\s/g, "");
+      for (var i = seenArticles.length - 1; i >= 0; i--) if (seenArticles[i].vj === vj) return seenArticles[i];
+      return null;
+    }
     var lastSentenceCount = 0;  // citations in the previous citation sentence
     var any = false;
     var keyCount = {};
@@ -1132,20 +1159,42 @@
         return true;
       }
       // Short case form: Name, 123 F.3d at 460
-      if ((m = rest.match(new RegExp("^(.+?),\\s+(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+at\\s+(\\*?\\d[\\d\\-–]*(?:\\s*n\\.\\s*\\d+)?)$"))) && looksLikeParty(m[1].replace(/\s+v\.\s+/, " "))) {
+      if ((m = rest.match(new RegExp("^(.+?),\\s+(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+at\\s+(\\*?\\d[\\d\\-–]*(?:\\s*nn?\\.\\s*\\d+)?|_{2,}|\\[page\\])(?:\\s*\\(([^()]*)\\))?$"))) && looksLikeParty(m[1].replace(/\s+v\.\s+/, " "))) {
+        var art = findArticle(m[2], m[3]);
+        if (art || (JOURNAL_RE.test(m[3]) && !seenCases.some(function (c) { return c.vr === m[2] + " " + fixReporter(m[3]); }))) {
+          var who = art ? art.author : clean(m[1]);
+          var noteRef = mode === "review" ? " note " + (art && art.footnote ? art.footnote : "[n]") : "";
+          addIssue(block, p.start, p.end, "format", { suggested: segsFor([seg(who + ", "), seg("supra", "i"), seg(noteRef + ", at " + normPin(m[4]))]),
+            messages: ["Articles take a supra short form, not the volume and journal (Rule 16.9)."] });
+          return true;
+        }
         var vr = m[2] + " " + fixReporter(m[3]);
-        compare(segsFor([seg(clean(m[1]), "i"), seg(", " + vr + " at " + normPin(m[4]))]));
+        var blank = /^(_+|\[page\])$/.test(m[4]);
+        compare(segsFor([seg(clean(m[1]), "i"), seg(", " + vr + " at " + (blank ? m[4] : normPin(m[4])) + (m[5] ? " (" + clean(m[5]) + ")" : ""))]));
+        if (blank) addIssue(block, p.start, p.end, "incomplete", { messages: ["Fill in the page you're citing."] });
         if (!seenCases.some(function (c) { return c.vr === vr; })) {
-          addIssue(block, p.start, p.end, "order", { messages: ["This short form comes before the case's full citation. Cite a case in full the first time (Rule 10.9)."] });
+          addIssue(block, p.start, p.end, "order", { messages: [NO_FULL_CITE] });
         }
         return true;
       }
+      // Short form missing "at": "Cox, 607 U.S. 583" after the case was cited in full
+      if ((m = rest.match(new RegExp("^([^,]+?),\\s+(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+(\\d+)(?:\\s*\\(([^()]*)\\))?$"))) && !/\sv\.?\s/.test(m[1]) && !/\d{4}/.test(m[5] || "")) {
+        var vr2 = m[2] + " " + fixReporter(m[3]);
+        var prior = seenCases.filter(function (c) { return c.vr === vr2 && String(c.page) === m[4]; })[0];
+        if (prior) {
+          var extra = m[5] && /\bJJ?\.|dissent|concurr|plurality|opinion/i.test(m[5]) ? " (" + clean(m[5]) + ")" : "";
+          addIssue(block, p.start, p.end, "incomplete", { messages: ["A short form needs \u201cat\u201d and the page you're citing: " + clean(m[1]) + ", " + vr2 + " at [page]" + extra + " (Rule 10.9)."] });
+          return true;
+        }
+      }
       // Short Westlaw / Lexis form: Name, 2019 WL 1234567, at *4
-      if ((m = rest.match(/^(.+?),\s+(\d{4})\s+(WL|U\.S\.\s*(?:Dist\.|App\.)?\s*LEXIS|[A-Z][A-Za-z. ]*LEXIS)\s+(\d+)(?:,\s+at\s+(\*?\s*\d[\d\-–*]*))?$/))) {
+      if ((m = rest.match(/^(.+?),\s+(\d{4})\s+(WL|U\.S\.\s*(?:Dist\.|App\.)?\s*LEXIS|[A-Z][A-Za-z. ]*LEXIS)\s+(\d+)(?:,\s+at\s+(\*?\s*\d[\d\-–*]*|_{2,}))?$/))) {
         var db = m[2] + " " + clean(m[3]) + " " + m[4];
-        compare(segsFor([seg(clean(m[1]), "i"), seg(", " + db + (m[5] ? ", at " + starPin(m[5].replace(/\s/g, "")) : ""))]));
+        var blank2 = /^_+$/.test(m[5] || "");
+        compare(segsFor([seg(clean(m[1]), "i"), seg(", " + db + (m[5] ? ", at " + (blank2 ? m[5] : starPin(m[5].replace(/\s/g, ""))) : ""))]));
+        if (blank2) addIssue(block, p.start, p.end, "incomplete", { messages: ["Fill in the page you're citing."] });
         if (!seenCases.some(function (c) { return c.vr === db; })) {
-          addIssue(block, p.start, p.end, "order", { messages: ["This short form comes before the case's full citation. Cite a case in full the first time (Rule 10.9)."] });
+          addIssue(block, p.start, p.end, "order", { messages: [NO_FULL_CITE] });
         }
         return true;
       }
@@ -1155,7 +1204,8 @@
       if (r.type === "article") {
         var key = articleKey(r.data.title);
         if (r.data.year) {
-          seenArticles.push({ key: key, author: authorShort(r.data.authors), footnote: block.footnote || 0 });
+          seenArticles.push({ key: key, author: authorShort(r.data.authors), footnote: block.footnote || 0,
+            vj: r.data.volume + " " + squash(r.data.journalAbbr || r.data.journal).replace(/\s/g, "") });
         } else {
           // "Author, Title, 47 J. 801" with no year: usually a shortened repeat of an article cited in full earlier.
           var prior = null;
@@ -1207,7 +1257,13 @@
             addIssue(block, p.start, p.end, "order", { messages: ["This case was already cited in full above, so a short form will do: " + shortName + ", " + before.vr + " at [page] (Rule 10.9)."] });
           }
         }
-        seenCases.push({ vr: r.data.volume + " " + r.data.reporter, page: r.data.page, block: block, footnote: block.footnote || 0, names: [caseShortName(r.data), abbreviateParty(r.data.party1), abbreviateParty(r.data.party2)] });
+        var names = [caseShortName(r.data), abbreviateParty(r.data.party1), abbreviateParty(r.data.party2)];
+        seenCases.push({ vr: r.data.volume + " " + r.data.reporter, page: r.data.page, block: block, footnote: block.footnote || 0, names: names });
+        // Subsequent history ("aff'd, 676 F.3d 19 (2d Cir. 2012)") can be short-cited too.
+        var hre = new RegExp("(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+(\\d+)", "g"), hm;
+        while ((hm = hre.exec(r.data.history || ""))) {
+          seenCases.push({ vr: hm[1] + " " + fixReporter(clean(hm[2])), page: hm[3], block: block, footnote: block.footnote || 0, names: names });
+        }
       } else if (r.type === "unreported") {
         seenCases.push({ vr: r.data.dbYear + " " + r.data.database + " " + r.data.dbNumber, names: [caseShortName(r.data), abbreviateParty(r.data.party1), abbreviateParty(r.data.party2)] });
       }
@@ -1228,6 +1284,7 @@
       });
       (block.refs || []).forEach(function (r) { events.push({ at: r.offset, ref: r }); });
       events.sort(function (a, b) { return a.at - b.at || (a.ref ? 1 : -1); });
+      var firstSentenceStart = events.filter(function (e) { return e.sentence; }).map(function (e) { return e.sentence.start; })[0];
       events.forEach(function (ev) {
         if (ev.ref) { ev.ref.blocks.forEach(checkBlock); return; }
         var pieces = splitPieces(t, ev.sentence.start, ev.sentence.end);
@@ -1236,7 +1293,12 @@
         var count = 0;
         for (var k = 0; k < pieces.length; k++) {
           var ok = checkPiece(block, pieces[k], k);
-          if (k === 0 && !ok) return;
+          if (k === 0 && !ok) {
+            // A footnote that opens with something the checker can't read is probably a citation
+            // it doesn't know, so a following Id. may refer to it.
+            if (block.scope === "footnote" && ev.sentence.start === firstSentenceStart) lastSentenceCount = 0;
+            return;
+          }
           if (ok) { count++; checked++; }
         }
         any = true;
@@ -1285,7 +1347,7 @@
   }
 
   // Bump whenever the checker's rules change: progress counts saved under another version are reset.
-  var VERSION = "2026.12.11-3";
+  var VERSION = "2026.12.11-4";
 
   var api = {
     VERSION: VERSION,

@@ -192,6 +192,15 @@
     if (msg && kind === "ok") setTimeout(function () { if (el.textContent === msg) el.textContent = ""; }, 3000);
   }
 
+  // Inserted OOXML carries no font, so Word would use the style's default (often Calibri).
+  // Read the font of the text being replaced first, then put it back on the new text.
+  function loadFont(range) { range.load("font/name,font/size"); return range; }
+  function applyFont(from, to) {
+    var name = from.font.name, size = from.font.size;
+    if (name) to.font.name = name;
+    if (size) to.font.size = size;
+  }
+
   function insertSegs(segs, statusId) {
     if (!inWord) { status(statusId, "Open this panel inside Word to insert. Use Copy instead.", "err"); return Promise.resolve(false); }
     var ooxml = B.toOoxml(segs);
@@ -209,9 +218,13 @@
         note.reference.select("End");
         return ctx.sync();
       }
-      var r = sel.insertOoxml(ooxml, "Replace");
-      r.select("End");
-      return ctx.sync();
+      loadFont(sel);
+      return ctx.sync().then(function () {
+        var r = sel.insertOoxml(ooxml, "Replace");
+        applyFont(sel, r);
+        r.select("End");
+        return ctx.sync();
+      });
     }).then(function () { return true; }).catch(function (err) {
       // Fallback: HTML insert keeps italics even if OOXML is refused.
       if (footnote) throw err;
@@ -584,8 +597,12 @@
         if (track) { prev = ctx.document.changeTrackingMode; ctx.document.changeTrackingMode = "TrackAll"; }
         return locate(ctx, issue);
       }).then(function (r) {
-        r.insertOoxml(B.toOoxml(issue.suggested), "Replace");
-        return ctx.sync();
+        loadFont(r);
+        return ctx.sync().then(function () {
+          var n = r.insertOoxml(B.toOoxml(issue.suggested), "Replace");
+          applyFont(r, n);
+          return ctx.sync();
+        });
       }).then(function () {
         if (track && prev !== null) { ctx.document.changeTrackingMode = prev; return ctx.sync(); }
       });
