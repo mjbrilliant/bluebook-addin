@@ -434,6 +434,11 @@
     return out;
   }
 
+  function inTable(el) {
+    for (var n = el.parentNode; n; n = n.parentNode) if (n.localName === "tbl") return true;
+    return false;
+  }
+
   // Turns a Word package (body.getOoxml()) into blocks for Bluebook.checkDocument.
   // Footnotes missing from the package are returned in "pending" to be read separately.
   function blocksFromPackage(xml) {
@@ -454,7 +459,7 @@
     var blocks = [], fnNumber = 0, pending = [];
     (body ? bodyParagraphs(body) : []).forEach(function (pEl, pi) {
       var r = readParagraph(pEl, styles);
-      var block = { scope: "body", para: pi, text: r.text, styles: r.styles, refs: [] };
+      var block = { scope: "body", para: pi, text: r.text, styles: r.styles, refs: [], table: inTable(pEl) };
       r.refs.forEach(function (ref) {
         fnNumber++;
         var paras = fnById[ref.id];

@@ -257,7 +257,7 @@
     n = n.replace(/^the\s+/i, "");
     n = n.replace(/,?\s+et\s+al\.?$/i, "");
     n = n.replace(/,?\s+d\/b\/a\s+.*$/i, "");
-    if (/^United States of America$/i.test(n)) return "United States";
+    if (/^(United States of America|U\.?\s?S\.?(?:\s?A\.?)?)$/i.test(n)) return "United States";
     var sp = n.match(/^(State|Commonwealth|People)\s+of\s+(?:the\s+State\s+of\s+)?(.+)$/i);
     if (sp) {
       var place = sp[2];
@@ -693,7 +693,11 @@
   }
 
   // Re-space a reporter by Rule 6.1(a): "F.Supp.2d" -> "F. Supp. 2d", "S.Ct." -> "S. Ct.", "F. 3d" -> "F.3d".
+  var UNPUNCTUATED_REPORTERS = { "US": "U.S.", "SCt": "S. Ct.", "LEd": "L. Ed.", "LEd2d": "L. Ed. 2d" };
+
   function fixReporter(r) {
+    var bare = clean(r).replace(/[\s.]/g, "");
+    if (UNPUNCTUATED_REPORTERS[bare]) return UNPUNCTUATED_REPORTERS[bare];
     var tokens = clean(r).match(/[A-Z][A-Za-z']*\.?|\d+(?:d|th|st|nd|rd)|[a-z][A-Za-z']*\.?/g);
     return tokens ? joinTokens(tokens) : clean(r);
   }
@@ -711,8 +715,17 @@
     }
     if (!found) return null;
     var p = splitParties(found.name);
+    var usNote = false;
+    ["party1", "party2"].forEach(function (k) {
+      if (/^(U\.?\s?S\.?(?:\s?A\.?)?)$/.test(p[k])) { p[k] = "United States"; usNote = true; }
+    });
     var tail = parseTail(text.slice(found.m.index + found.m[0].length), false);
     var reporter = fixReporter(found.rep);
+    var judgeNote = false;
+    tail.parenthetical = tail.parenthetical.replace(/^([A-Z][A-Za-z'\u2019-]+)\s+((?:C\.\s?)?J\.|JJ\.)(,?)\s*(?=[a-z])/, function (all, who, title, comma) {
+      judgeNote = true;
+      return who + ", " + title.replace(/\s/g, "") + ", ";
+    });
     var data = { party1: p.party1, party2: p.party2, abbreviate: true, volume: found.m[1], reporter: reporter,
       page: found.m[3], pin: tail.pin, court: tail.paren ? tail.paren.court : "", year: tail.paren ? tail.paren.year : "",
       parenthetical: tail.parenthetical, history: tail.history };
@@ -721,7 +734,10 @@
     res.lead = clean(text.slice(0, found.m.index).replace(/[\s,]+$/, "")) === found.name ? "" : "?";
     if (/;\s*\S/.test(text.slice(found.m.index + found.m[0].length))) res.notes.push("Read only the first citation. Paste the others one at a time.");
     if (tail.parallel) res.notes.push("Dropped " + (tail.parallel === 1 ? "a parallel citation" : tail.parallel + " parallel citations") + ": the Bluebook cites one reporter.");
-    if (reporter !== found.rep) res.notes.push("Fixed the reporter spacing: " + reporter + ".");
+    if (usNote) res.notes.push("Don't abbreviate \u201cUnited States\u201d when it's a party (Rule 10.2.2).");
+    if (judgeNote) res.notes.push("Put a comma between the judge's name and title: (" + tail.parenthetical + ").");
+    if (reporter !== found.rep) res.notes.push(/\./.test(found.rep) ? "Fixed the reporter spacing: " + reporter + "." : "The reporter abbreviation needs periods: " + reporter + (/\.$/.test(reporter) ? "" : "."));
+    if (data.court && !courtNeeded(reporter, data.court)) res.notes.push("Leave the court out of the parenthetical when the reporter already shows it (Rule 10.4).");
     var needsCourt = !SCOTUS_LIKE.test(reporter) && !STATE_REPORTER.test(reporter);
     if (needsCourt && !data.court) res.missing.court = courtQuestion(reporter);
     if (!data.year) res.missing.year = "Year of decision?";
@@ -761,7 +777,8 @@
     else if (STATE_NAMES_BY_ABBR[j.toUpperCase().replace(/\./g, "")]) j = STATE_NAMES_BY_ABBR[j.toUpperCase().replace(/\./g, "")];
     var kind = /^amend/i.test(m[2]) ? "amendment" : /^(pmbl|preamble)/i.test(m[2]) ? "preamble" : "article";
     return { type: "constitution", data: { jurisdiction: j, part: kind, number: m[3] || "", section: m[4] || "", clause: m[5] || "" },
-      notes: m[1] !== j ? ["Changed \"" + clean(m[1]) + " Const.\" to " + j + " Const."] : [], missing: {},
+      notes: (m[1] !== j ? ["Changed \"" + clean(m[1]) + " Const.\" to " + j + " Const."] : [])
+        .concat(/\d/.test(m[3] || "") ? ["Articles and amendments take Roman numerals (Rule 11)."] : []), missing: {},
       lead: text.slice(0, m.index), rest: text.slice(m.index + m[0].length) };
   }
 
@@ -1033,6 +1050,14 @@
       });
     }
 
+    function findCase(name) {
+      var nm = clean(name).toLowerCase();
+      for (var i = seenCases.length - 1; i >= 0; i--) {
+        if (seenCases[i].names.some(function (n) { return n && n.toLowerCase() === nm; })) return seenCases[i];
+      }
+      return null;
+    }
+
     function checkPiece(block, p, k) {
       var t = norm1(block.text);
       var raw = t.slice(p.start, p.end);
@@ -1075,14 +1100,30 @@
       }
       // supra
       if ((m = rest.match(/^(.+?),\s+supra\b(.*)$/))) {
-        var nm = clean(m[1]).toLowerCase();
-        var isCase = seenCases.some(function (c) { return c.names.some(function (n) { return n && n.toLowerCase() === nm; }); });
+        var caseHit = findCase(m[1]);
+        if (caseHit) {
+          var at = clean(m[2]).replace(/^,\s*/, "");
+          if (/^at\s+\S/.test(at)) {
+            addIssue(block, p.start, p.end, "format", { suggested: segsFor([seg(clean(m[1]), "i"), seg(", " + caseHit.vr + " " + at)]),
+              messages: ["Cases can't be cited with supra. Use the case's short form (Rule 10.9)."] });
+          } else {
+            addIssue(block, p.start, p.end, "order", { messages: ["Cases can't be cited with supra. Use a short form like " + clean(m[1]) + ", " + caseHit.vr + " at [page] (Rule 10.9)."] });
+          }
+          return true;
+        }
         compare(segsFor([seg(clean(m[1]) + ", "), seg("supra", "i"), seg(m[2])]));
-        if (isCase) addIssue(block, p.start, p.end, "order", { messages: ["Cases can't be cited with supra. Use a short form like " + clean(m[1]) + ", [volume] [reporter] at [page] (Rule 10.9)."] });
+        return true;
+      }
+      // Incomplete short form: "Riley at 386" for a case already cited in full
+      if ((m = rest.match(/^(.+?),?\s+at\s+(\*?\d[\d\-–]*(?:\s*n\.\s*\d+)?)$/)) && !/\d/.test(m[1])) {
+        var hit = findCase(m[1]);
+        if (!hit) return false;
+        addIssue(block, p.start, p.end, "format", { suggested: segsFor([seg(clean(m[1]), "i"), seg(", " + hit.vr + " at " + m[2].replace(/\s/g, ""))]),
+          messages: ["A case's short form needs the volume and reporter (Rule 10.9)."] });
         return true;
       }
       // Short case form: Name, 123 F.3d at 460
-      if ((m = rest.match(new RegExp("^(.+?),\\s+(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+at\\s+(\\*?\\d[\\d\\-–]*(?:\\s*n\\.\\s*\\d+)?)$")))) {
+      if ((m = rest.match(new RegExp("^(.+?),\\s+(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+at\\s+(\\*?\\d[\\d\\-–]*(?:\\s*n\\.\\s*\\d+)?)$"))) && looksLikeParty(m[1].replace(/\s+v\.\s+/, " "))) {
         var vr = m[2] + " " + fixReporter(m[3]);
         compare(segsFor([seg(clean(m[1]), "i"), seg(", " + vr + " at " + m[4].replace(/\s/g, ""))]));
         if (!seenCases.some(function (c) { return c.vr === vr; })) {
@@ -1116,7 +1157,23 @@
         .map(function (f) { return r.missing[f]; });
       if (questions.length) addIssue(block, p.start, p.end, "incomplete", { suggested: null, messages: questions });
       if (r.type === "case") {
-        seenCases.push({ vr: r.data.volume + " " + r.data.reporter, names: [caseShortName(r.data), abbreviateParty(r.data.party1), abbreviateParty(r.data.party2)] });
+        // Re-citing in full is normal in a new section; flag it only close to the first full cite:
+        // the same paragraph of text, or within the five footnotes before (Rule 10.9).
+        var before = seenCases.filter(function (c) {
+          if (c.vr !== r.data.volume + " " + r.data.reporter || c.page !== r.data.page) return false;
+          if (block.scope === "footnote") return c.footnote && block.footnote - c.footnote <= 5;
+          return c.block === block;
+        })[0];
+        if (before) {
+          var shortName = caseShortName(r.data);
+          if (r.data.pin) {
+            addIssue(block, p.start, p.end, "order", { suggested: segsFor([seg(shortName, "i"), seg(", " + before.vr + " at " + r.data.pin)]),
+              messages: ["This case was already cited in full above, so a short form will do (Rule 10.9)."] });
+          } else {
+            addIssue(block, p.start, p.end, "order", { messages: ["This case was already cited in full above, so a short form will do: " + shortName + ", " + before.vr + " at [page] (Rule 10.9)."] });
+          }
+        }
+        seenCases.push({ vr: r.data.volume + " " + r.data.reporter, page: r.data.page, block: block, footnote: block.footnote || 0, names: [caseShortName(r.data), abbreviateParty(r.data.party1), abbreviateParty(r.data.party2)] });
       } else if (r.type === "unreported") {
         seenCases.push({ vr: r.data.dbYear + " " + r.data.database + " " + r.data.dbNumber, names: [caseShortName(r.data), abbreviateParty(r.data.party1), abbreviateParty(r.data.party2)] });
       }
@@ -1124,6 +1181,8 @@
     }
 
     function checkBlock(block) {
+      // Tables (charts, answer keys) rarely hold citation sentences; check only their footnotes.
+      if (block.table) { (block.refs || []).forEach(function (r) { r.blocks.forEach(checkBlock); }); return; }
       var t = norm1(block.text);
       var events = [];
       splitSentences(t).forEach(function (sn) {
