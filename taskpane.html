@@ -49,6 +49,33 @@
   .tag { display: inline-block; font-size: 11px; color: var(--accent); font-weight: 600; margin-bottom: 4px; }
   .muted { color: var(--muted); font-size: 12px; }
   .note { font-size: 11.5px; color: var(--muted); margin-top: 16px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .paste { border: 1px dashed #9fb6cc; border-radius: 6px; padding: 8px 10px 10px; background: #f5f9fc; margin-bottom: 4px; }
+  .paste label { margin-top: 0; }
+  .paste textarea { min-height: 52px; font-size: 12px; }
+  .paste .actions { margin-top: 6px; }
+  .readout { font-size: 12px; margin-top: 6px; }
+  .readout ul { margin: 4px 0 0; padding-left: 18px; }
+  .readout .ok { color: var(--ok); font-weight: 600; }
+  .readout .warn { color: var(--warn); font-weight: 600; }
+  input.missing, select.missing, textarea.missing { border-color: #d4a72c; background: #fff8c5; }
+  .ask { font-size: 11.5px; color: var(--warn); margin-top: 3px; }
+  .tabs button { font-size: 12.5px; }
+  .progress { border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin: 10px 0 12px; }
+  .progress .label { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 6px; }
+  .bar { height: 10px; border-radius: 5px; background: #e6ebf0; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--ok); transition: width .4s ease; }
+  .progress .sub { margin-top: 6px; }
+  .progress.done .label { color: var(--ok); }
+  .issue .tag.format { color: #8250df; } .issue .tag.typeface { color: #0969da; }
+  .issue .tag.incomplete { color: var(--warn); } .issue .tag.order { color: #cf222e; }
+  .issue .where { float: right; font-size: 11px; color: var(--muted); }
+  .issue .lbl { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .issue .cite { margin-bottom: 0; }
+  .issue ul { margin: 6px 0 0; padding-left: 18px; font-size: 12px; }
+  .fixedlist { font-size: 12px; color: var(--muted); }
+  .fixedlist div { padding: 3px 0; border-bottom: 1px solid var(--line); }
+  .fixedlist div::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+  .linkbtn { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; font: inherit; font-size: 12px; text-decoration: underline; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -68,13 +95,22 @@
 <nav class="tabs">
   <button data-tab="new" class="on">New citation</button>
   <button data-tab="cited">Already cited <span id="citedCount"></span></button>
+  <button data-tab="check">Check document</button>
 </nav>
 
 <main>
   <section id="tab-new">
+    <div class="paste">
+      <label for="pasteBox">Paste from Westlaw or Lexis <span class="hint">or type a citation</span></label>
+      <textarea id="pasteBox" rows="3" placeholder="e.g. Smith v. Jones, 123 F. 3d 456, 460, 1997 U.S. App. LEXIS 9999 (3d Cir. Pa. 1997)"></textarea>
+      <div class="actions"><button class="btn small" id="readBtn">Read citation</button></div>
+      <div class="readout" id="readout"></div>
+    </div>
+
     <label for="type">Source type</label>
     <select id="type">
       <option value="case">Case</option>
+      <option value="unreported">Case on Westlaw / Lexis only</option>
       <option value="statute">Statute</option>
       <option value="regulation">Regulation (C.F.R.)</option>
       <option value="constitution">Constitution</option>
@@ -104,6 +140,26 @@
     <div class="status" id="status2"></div>
   </section>
 
+  <section id="tab-check" hidden>
+    <p class="muted">Checks citation sentences in the main text and in footnotes against Bluebook form, using the typeface chosen above. Citations inside ordinary sentences are skipped.</p>
+    <div class="actions">
+      <button class="btn primary" id="checkBtn">Check document</button>
+      <button class="btn" id="resetBtn" title="Forget the progress so far and start a new check">Start over</button>
+    </div>
+    <label class="check"><input type="checkbox" id="trackFixes" checked> Make fixes as tracked changes</label>
+    <div class="status" id="status3"></div>
+    <div class="progress" id="progress" hidden>
+      <div class="label"><span id="progLabel"></span><span id="progPct"></span></div>
+      <div class="bar"><div id="progBar"></div></div>
+      <div class="sub muted" id="progSub"></div>
+    </div>
+    <div id="issueList"></div>
+    <div id="fixedWrap" hidden>
+      <button class="linkbtn" id="fixedToggle"></button>
+      <div class="fixedlist" id="fixedList" hidden></div>
+    </div>
+  </section>
+
   <p class="note">Formats citations from what you enter, using rules written from general Bluebook knowledge, not the book itself. Check unusual sources against your copy of <i>The Bluebook</i>.</p>
 </main>
 
@@ -128,6 +184,10 @@
   <option>Pa.</option><option>Pa. Super. Ct.</option><option>Pa. Commw. Ct.</option>
   <option>N.J.</option><option>N.J. Super. Ct. App. Div.</option><option>N.Y.</option><option>N.Y. App. Div.</option>
   <option>Cal.</option><option>Cal. Ct. App.</option><option>Del.</option><option>Del. Ch.</option>
+</datalist>
+<datalist id="databases">
+  <option>WL</option><option>U.S. Dist. LEXIS</option><option>U.S. App. LEXIS</option><option>U.S. LEXIS</option>
+  <option>Pa. Super. LEXIS</option><option>Pa. Commw. LEXIS</option>
 </datalist>
 <datalist id="codes">
   <option>U.S.C.</option><option>U.S.C.A.</option><option>U.S.C.S.</option>

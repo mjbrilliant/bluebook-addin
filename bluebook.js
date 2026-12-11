@@ -363,6 +363,34 @@
     return s;
   };
 
+  // Cases available only on Westlaw or Lexis (Rule 10.8.1):
+  // Name, No. docket, 2019 WL 1234567, at *3 (E.D. Pa. Jan. 5, 2019).
+  function starPin(p) { p = clean(p); return p ? (/^\*/.test(p) ? p : "*" + p.replace(/^at\s+/, "")) : ""; }
+  function normalizeDate(t) {
+    t = clean(t);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return formatDate(t);
+    var full = { january: "Jan.", february: "Feb.", march: "Mar.", april: "Apr.", may: "May", june: "June",
+      july: "July", august: "Aug.", september: "Sept.", sept: "Sept.", sep: "Sept.", october: "Oct.",
+      november: "Nov.", december: "Dec.", jan: "Jan.", feb: "Feb.", mar: "Mar.", apr: "Apr.", jun: "June",
+      jul: "July", aug: "Aug.", oct: "Oct.", nov: "Nov.", dec: "Dec." };
+    return t.replace(/^([A-Za-z]+)\.?(?=\s+\d)/, function (m, w) { return full[w.toLowerCase()] || m; });
+  }
+
+  builders.unreported = function (d, mode) {
+    var s = [seg(caseName(d), mode === "court" ? "i" : null)];
+    var t = "";
+    var docket = clean(d.docket).replace(/^(No\.?|Civ(il)?\.?\s*(A(ction)?\.?)?\s*No\.?)\s*/i, "");
+    if (docket) t += ", No. " + docket;
+    t += ", " + [clean(d.dbYear), clean(d.database) || "WL", clean(d.dbNumber)].filter(Boolean).join(" ");
+    if (clean(d.pin)) t += ", at " + starPin(d.pin);
+    var inner = [clean(d.court), normalizeDate(d.date)].filter(Boolean).join(" ");
+    if (inner) t += " (" + inner + ")";
+    t += paren(d.parenthetical);
+    s.push(seg(t));
+    italicizeHistory(d.history).forEach(function (x) { s.push(x); });
+    return s;
+  };
+
   builders.statute = function (d, mode) {
     var s = [];
     if (clean(d.title)) s.push(seg(clean(d.title) + " "));
@@ -489,6 +517,12 @@
         s.push(seg(", " + clean(d.volume) + " " + clean(d.reporter) + (pin ? " at " + pin : " " + clean(d.page))));
         return s;
       }
+      case "unreported": {
+        var u = [seg(caseShortName(d), "i")];
+        u.push(seg(", " + [clean(d.dbYear), clean(d.database) || "WL", clean(d.dbNumber)].filter(Boolean).join(" ") +
+          (pin ? ", at " + starPin(pin) : "")));
+        return u;
+      }
       case "statute":
       case "regulation":
         return [seg(sectionMark(pin || d.section))];
@@ -517,6 +551,7 @@
     if (pin) {
       if (type === "statute" || type === "regulation") s.push(seg(" " + sectionMark(pin)));
       else if (type === "constitution") s.push(seg(" " + pin));
+      else if (type === "unreported") s.push(seg(" at " + starPin(pin)));
       else s.push(seg(" at " + pin));
     }
     return s;
@@ -560,13 +595,577 @@
   function short(type, d, mode, opts) { return finish(shortForm(type, d || {}, mode || "court", opts), opts); }
   function id(type, opts) { return finish(idForm(type, opts), opts); }
 
+
+  // ---------- Reading pasted citations (Westlaw, Lexis, or typed) ----------
+  // parse(text) returns { type, data, notes: [..], missing: { field: question } } or null.
+
+  var REPORTER_TOKEN = "(?:[A-Z][A-Za-z.']*\\s?){1,5}?(?:\\d+(?:d|th|st|nd|rd))?";
+  var MONTH_RE = "(?:Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sept?|Oct|Nov|Dec)[a-z]*\\.?";
+  var SIGNAL_RE = /^(?:see,?\s+e\.g\.,|see\s+also,?|see\s+generally,?|but\s+see,?|but\s+cf\.,?|see,?|cf\.,?|e\.g\.,|accord,?|contra,?|compare)\s+/i;
+  var BUSINESS_TAIL = /^(Inc\.|Co\.|Corp\.|L\.L\.C\.|LLC|Ltd\.|L\.P\.|LLP|N\.A\.|P\.C\.)/;
+
+  function normalizePaste(t) {
+    return String(t || "")
+      .replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"')
+      .replace(/ /g, " ").replace(/–|—/g, "–")
+      .replace(/\r/g, "")
+      .replace(/[ \t]+/g, " ");
+  }
+
+  // The case name is whatever comes before the citation on its line, after any quoted text or signal.
+  function nameBefore(prefix) {
+    var p = prefix.split("\n").pop();
+    var q = Math.max(p.lastIndexOf('"'), p.lastIndexOf("”"));
+    if (q >= 0) p = p.slice(q + 1);
+    p = p.replace(/^[\s.;:,(\[]+/, "").replace(/[\s,]+$/, "");
+    p = p.replace(SIGNAL_RE, "");
+    return clean(p);
+  }
+
+  function splitParties(name) {
+    var docket = "";
+    var dm = name.match(/,\s*((?:No\.|Nos\.|Civ(?:il)?\.?\s*(?:A(?:ction)?\.?)?\s*No\.|Case No\.|Docket No\.)\s*[^,]+)$/i);
+    if (dm) { docket = dm[1]; name = name.slice(0, dm.index); }
+    var parts = name.split(/\s+(?:v\.?|vs\.?)\s+/);
+    var trim = function (party) {
+      // Drop trailing location descriptors like ", Shawnee Cty., Kan." but keep ", Inc."
+      var i = party.indexOf(", ");
+      while (i >= 0) {
+        if (!BUSINESS_TAIL.test(party.slice(i + 2))) return party.slice(0, i);
+        i = party.indexOf(", ", i + 2);
+      }
+      return party;
+    };
+    return { party1: trim(clean(parts[0] || "")), party2: trim(clean(parts.slice(1).join(" v. "))), docket: docket };
+  }
+
+  function parseCourtParen(inner) {
+    inner = clean(inner);
+    var out = { court: "", year: "", date: "" };
+    var ym = inner.match(/(\d{4})\s*$/);
+    if (!ym) { out.court = inner; return out; }
+    out.year = ym[1];
+    var before = clean(inner.slice(0, ym.index));
+    var dm = before.match(new RegExp("(" + MONTH_RE + ")\\s+(\\d{1,2}),?\\s*$"));
+    if (dm) { out.date = normalizeDate(dm[1] + " " + dm[2] + ", " + out.year); before = clean(before.slice(0, dm.index)); }
+    // Lexis sometimes adds the state after a circuit: "3d Cir. Pa." -> "3d Cir."
+    before = before.replace(/(Cir\.)\s+.+$/, "$1").replace(/,\s*$/, "");
+    // Westlaw's older court style: "C.A.3" -> "3d Cir."
+    var ca = before.match(/^C\.A\.\s?(\d+)/);
+    if (ca) before = ordinal(ca[1]) + " Cir.";
+    out.court = before;
+    return out;
+  }
+
+  // Reads what follows a citation: pin, parallel cites (dropped), court/date, parentheticals, history.
+  function parseTail(rest, star) {
+    var out = { pin: "", parallel: 0, paren: null, parenthetical: "", history: "" };
+    var m;
+    var pinRe = star
+      ? /^,?\s*(?:at\s*)?\*\s*(\d+(?:\s*[-–]\s*\*?\d+)?)/
+      : /^,\s*(?:at\s+)?\*?(\d+(?:\s*[-–]\s*\d+)?(?:\s*n\.\s*\d+)?)(?!\s+[A-Z])(?!\d)/;
+    if ((m = rest.match(pinRe))) { out.pin = m[1].replace(/\s/g, ""); rest = rest.slice(m[0].length); }
+    var parRe = new RegExp("^,\\s*\\d+\\s+" + REPORTER_TOKEN + "\\s+\\d+(?:,\\s*(?:at\\s*)?\\*?\\d+(?:[-–]\\*?\\d+)?(?!\\d)(?!\\s+[A-Z]))?");
+    while ((m = rest.match(parRe))) { out.parallel++; rest = rest.slice(m[0].length); }
+    if ((m = rest.match(/^\s*\(([^()]*)\)/))) {
+      out.paren = parseCourtParen(m[1]);
+      rest = rest.slice(m[0].length);
+    }
+    if ((m = rest.match(/^\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)/))) {
+      out.parenthetical = clean(m[1]);
+      rest = rest.slice(m[0].length);
+    }
+    if ((m = rest.match(/^\s*,\s*((?:aff'd|rev'd|cert\.|vacated|overruled|abrogated|modified|reh'g|appeal)[^\n;]*)/i))) {
+      out.history = clean(m[1]).replace(/[.;]\s*$/, "");
+      rest = rest.slice(m[0].length);
+    }
+    out.rest = rest;
+    return out;
+  }
+
+  var SCOTUS_LIKE = /^(U\.S\.|S\. ?Ct\.|L\. ?Ed\.(?: ?2d)?)$/;
+  var STATE_REPORTER = /^(Ala|Alaska|Ariz|Ark|Cal|Colo|Conn|Del|Fla|Ga|Haw|Idaho|Ill|Ind|Iowa|Kan|Ky|La|Me|Md|Mass|Mich|Minn|Miss|Mo|Mont|Neb|Nev|N\.H|N\.J|N\.M|N\.Y|N\.C|N\.D|Ohio|Okla|Or|Pa|R\.I|S\.C|S\.D|Tenn|Tex|Utah|Vt|Va|Wash|W\. ?Va|Wis|Wyo)\b/;
+
+  function courtQuestion(reporter) {
+    if (/^F\.(\d|\s*App)/.test(reporter) || reporter === "F.") return "Which circuit? e.g. 3d Cir.";
+    if (/^F\. ?Supp|^F\.R\.D|^B\.R/.test(reporter)) return "Which court? e.g. E.D. Pa.";
+    return "Which court? e.g. Pa. Super. Ct.";
+  }
+
+  // Re-space a reporter by Rule 6.1(a): "F.Supp.2d" -> "F. Supp. 2d", "S.Ct." -> "S. Ct.", "F. 3d" -> "F.3d".
+  function fixReporter(r) {
+    var tokens = clean(r).match(/[A-Z][A-Za-z']*\.?|\d+(?:d|th|st|nd|rd)|[a-z][A-Za-z']*\.?/g);
+    return tokens ? joinTokens(tokens) : clean(r);
+  }
+
+  function parseCase(text) {
+    var re = new RegExp("(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+(\\d{1,5}|_{2,})(?![\\d.])", "g");
+    var m, found = null;
+    while ((m = re.exec(text))) {
+      var rep = clean(m[2]);
+      if (/LEXIS|WL$|^WL\b|U\.S\.C|C\.F\.R|Const/.test(rep)) continue;
+      var name = nameBefore(text.slice(0, m.index));
+      if (!name) continue;
+      found = { m: m, rep: rep, name: name };
+      break; // the first full citation is the one to use
+    }
+    if (!found) return null;
+    var p = splitParties(found.name);
+    var tail = parseTail(text.slice(found.m.index + found.m[0].length), false);
+    var reporter = fixReporter(found.rep);
+    var data = { party1: p.party1, party2: p.party2, abbreviate: true, volume: found.m[1], reporter: reporter,
+      page: found.m[3], pin: tail.pin, court: tail.paren ? tail.paren.court : "", year: tail.paren ? tail.paren.year : "",
+      parenthetical: tail.parenthetical, history: tail.history };
+    var res = { type: "case", data: data, notes: [], missing: {}, rest: tail.rest };
+    // lead: anything before the case name that isn't part of it (quotes, signals, prose)
+    res.lead = clean(text.slice(0, found.m.index).replace(/[\s,]+$/, "")) === found.name ? "" : "?";
+    if (/;\s*\S/.test(text.slice(found.m.index + found.m[0].length))) res.notes.push("Read only the first citation. Paste the others one at a time.");
+    if (tail.parallel) res.notes.push("Dropped " + (tail.parallel === 1 ? "a parallel citation" : tail.parallel + " parallel citations") + ": the Bluebook cites one reporter.");
+    if (reporter !== found.rep) res.notes.push("Fixed the reporter spacing: " + reporter + ".");
+    var needsCourt = !SCOTUS_LIKE.test(reporter) && !STATE_REPORTER.test(reporter);
+    if (needsCourt && !data.court) res.missing.court = courtQuestion(reporter);
+    if (!data.year) res.missing.year = "Year of decision?";
+    if (!data.pin) res.missing.pin = "Add the page you're citing, if you're citing a specific point.";
+    if (/^_+$/.test(data.page)) res.missing.page = "First page isn't assigned yet. Keep the blank or add it when it's published.";
+    return res;
+  }
+
+  function parseUnreported(text) {
+    var re = /(\d{4})\s+(WL|U\.S\.\s*Dist\.\s*LEXIS|U\.S\.\s*App\.\s*LEXIS|U\.S\.\s*LEXIS|[A-Z][A-Za-z.]*(?:\s+[A-Z][A-Za-z.]*){0,3}\s+LEXIS)\s+(\d+)/;
+    var m = text.match(re);
+    if (!m) return null;
+    var name = nameBefore(text.slice(0, m.index));
+    var p = splitParties(name);
+    var tail = parseTail(text.slice(m.index + m[0].length), true);
+    var db = clean(m[2]).replace(/U\.S\.\s*Dist\.\s*LEXIS/, "U.S. Dist. LEXIS").replace(/U\.S\.\s*App\.\s*LEXIS/, "U.S. App. LEXIS");
+    var data = { party1: p.party1, party2: p.party2, abbreviate: true, docket: p.docket, dbYear: m[1], database: db,
+      dbNumber: m[3], pin: tail.pin ? "*" + tail.pin.replace(/^\*/, "") : "", court: tail.paren ? tail.paren.court : "",
+      date: tail.paren ? (tail.paren.date || tail.paren.year) : "", parenthetical: tail.parenthetical, history: tail.history };
+    var res = { type: "unreported", data: data, notes: [], missing: {}, rest: tail.rest };
+    res.lead = clean(text.slice(0, m.index).replace(/[\s,]+$/, "")) === name ? "" : "?";
+    if (!p.party1) res.missing.party1 = "Case name?";
+    if (!data.docket) res.missing.docket = "The Bluebook asks for the docket number (it's at the top of the opinion).";
+    if (!data.court) res.missing.court = "Which court? e.g. E.D. Pa.";
+    if (!tail.paren || !tail.paren.date) res.missing.date = "Exact date of decision? e.g. Jan. 5, 2019";
+    if (!data.pin) res.missing.pin = "Star page you're citing? e.g. *3";
+    return res;
+  }
+
+  var STATE_NAMES_BY_ABBR = { "PA": "Pa.", "NJ": "N.J.", "NY": "N.Y.", "CA": "Cal.", "DE": "Del.", "MD": "Md." };
+
+  function parseConstitution(text) {
+    var m = text.match(/\b(U\.\s?S\.\s?C\.\s?A\.|U\.\s?S\.|USCS|[A-Z][A-Za-z]*\.?)\s*Const\.?\s*,?\s*(art(?:icle)?\.?|amend(?:ment)?\.?|pmbl\.?|preamble)\s*([IVXLC\d]*)(?:\s*,\s*§\s*(\d+))?(?:\s*,\s*cl\.\s*(\d+))?/i);
+    if (!m) return null;
+    var j = m[1].replace(/\s/g, "");
+    if (/^(U\.S\.C\.A\.|U\.S\.|USCS)$/i.test(j)) j = "U.S.";
+    else if (STATE_NAMES_BY_ABBR[j.toUpperCase().replace(/\./g, "")]) j = STATE_NAMES_BY_ABBR[j.toUpperCase().replace(/\./g, "")];
+    var kind = /^amend/i.test(m[2]) ? "amendment" : /^(pmbl|preamble)/i.test(m[2]) ? "preamble" : "article";
+    return { type: "constitution", data: { jurisdiction: j, part: kind, number: m[3] || "", section: m[4] || "", clause: m[5] || "" },
+      notes: m[1] !== j ? ["Changed \"" + clean(m[1]) + " Const.\" to " + j + " Const."] : [], missing: {},
+      lead: text.slice(0, m.index), rest: text.slice(m.index + m[0].length) };
+  }
+
+  function parseRegulation(text) {
+    var m = text.match(/(\d+)\s*C\.?\s?F\.?\s?R\.?\s*(?:§+|pt\.|part)?\s*(\d+(?:\.\d+)*)(?:[^()\n]*\((\d{4})\))?/);
+    if (!m) return null;
+    var res = { type: "regulation", data: { title: m[1], code: "C.F.R.", section: m[2], year: m[3] || "" }, notes: [], missing: {},
+      lead: text.slice(0, m.index), rest: text.slice(m.index + m[0].length) };
+    if (!m[3]) res.missing.year = "C.F.R. citations need the year of the edition you used.";
+    return res;
+  }
+
+  function parseStatute(text) {
+    var m, res;
+    // Section number, keeping subsections like 2000e-2(a)(1) but not a following "(West 2023)".
+    var SEC = "\\s*(§§?)\\s*([^\\s(,;]+(?:\\([^)\\s]*\\))*(?:\\s*(?:to|–)\\s*[^\\s(,;]+(?:\\([^)\\s]*\\))*)?(?:\\s+et\\s+seq\\.)?)";
+    var yearAfter = function (rest) { var y = rest.match(/^\s*\(([^)]*?)(\d{4})?\)/); return y ? { pub: clean(y[1]), year: y[2] || "", len: y[0].length } : null; };
+    var place = function (r, m, after) {
+      r.lead = text.slice(0, m.index);
+      r.rest = text.slice(m.index + m[0].length + (after ? after.len : 0));
+      return r;
+    };
+    // Federal code, official or annotated (West U.S.C.A., Lexis USCS)
+    m = text.match(new RegExp("(\\d+)\\s+(U\\.?\\s?S\\.?\\s?C\\.?\\s?A\\.?|U\\.?\\s?S\\.?\\s?C\\.?\\s?S\\.?|USCA|USCS|U\\.?\\s?S\\.?\\s?C\\.?)" + SEC, "i"));
+    if (m) {
+      var orig = m[2].replace(/\s/g, "");
+      res = { type: "statute", data: { title: m[1], code: "U.S.C.", section: m[4], publisher: "", year: "" }, notes: [], missing: {} };
+      if (!/^U\.?S\.?C\.?$/i.test(orig)) res.notes.push("Changed " + orig + " (an annotated code) to U.S.C., the official code the Bluebook prefers. Change the Code field back if you need the annotated version.");
+      return place(res, m, yearAfter(text.slice(m.index + m[0].length)));
+    }
+    // Pennsylvania consolidated statutes: "18 Pa.C.S.A. § 3502", "18 Pa.C.S. § 3502"
+    m = text.match(new RegExp("(\\d+)\\s+Pa\\.?\\s?C\\.?\\s?S\\.?\\s?(A\\.?)?" + SEC, "i"));
+    if (m) {
+      var ann = !!m[2];
+      var after = yearAfter(text.slice(m.index + m[0].length));
+      res = { type: "statute", data: { title: m[1], code: ann ? "Pa. Cons. Stat. Ann." : "Pa. Cons. Stat.", section: m[4],
+        publisher: ann ? "West" : "", year: after ? after.year : "" }, notes: ["Rewrote the Pennsylvania code abbreviation for the Bluebook."], missing: {} };
+      if (ann && !res.data.year) res.missing.year = "Year of the code volume or supplement?";
+      return place(res, m, after);
+    }
+    // Pennsylvania unconsolidated statutes (Purdon's): "43 P.S. § 951"
+    m = text.match(new RegExp("(\\d+)\\s+P\\.\\s?S\\." + SEC));
+    if (m) {
+      res = { type: "statute", data: { title: m[1], code: "Pa. Stat. Ann.", section: m[3], publisher: "West", year: "" },
+        notes: ["Rewrote Purdon's \"P.S.\" as Pa. Stat. Ann."], missing: { year: "Year of the code volume or supplement?" } };
+      return place(res, m, yearAfter(text.slice(m.index + m[0].length)));
+    }
+    // Anything else with a section sign: keep the code name as given.
+    m = text.match(new RegExp("(?:^|\\s)(?:(\\d+)\\s+)?([A-Z][A-Za-z. &']*?)\\s*" + SEC.slice(3)));
+    if (m && /[A-Za-z]/.test(m[2])) {
+      var after2 = yearAfter(text.slice(m.index + m[0].length));
+      res = { type: "statute", data: { title: m[1] || "", code: clean(m[2]), section: m[4],
+        publisher: after2 && after2.pub ? after2.pub : "", year: after2 ? after2.year : "" },
+        notes: ["Check the code name against Bluebook Table T1 for this state."], missing: {} };
+      place(res, m, after2);
+      res.lead = res.lead.replace(/\s$/, "");
+      return res;
+    }
+    return null;
+  }
+
+  function parseArticle(text) {
+    var line = text.split("\n").map(clean).filter(Boolean).pop() || "";
+    line = line.replace(SIGNAL_RE, "").replace(/\.$/, "");
+    var m = line.match(/^(.+?),\s+(.+),\s+(\d+)\s+(.+?)\s+(\d+)(?:,\s*(\d+(?:\s*[-–]\s*\d+)?(?:\s*n\.\s*\d+)?))?\s*\((?:[^()]*?\s)?(\d{4})\)(?:\s*\((.+)\))?/);
+    if (!m || / v\. /.test(m[1] + m[2])) return null;
+    if (!/(L\.|Rev\.|J\.|Law|Review|Journal|Q\.)/.test(m[4])) return null;
+    var res = { type: "article", data: { authors: m[1].replace(/\s+&\s+/g, "; ").replace(/\s+and\s+/g, "; "), title: m[2],
+      volume: m[3], journal: m[4], journalAbbr: /\b(Law|Review|Journal)\b/.test(m[4]) ? abbreviateJournal(m[4]) : m[4],
+      page: m[5], pin: (m[6] || "").replace(/\s/g, ""), year: m[7], parenthetical: m[8] || "" }, notes: [], missing: {} };
+    if (/\b(Law|Review|Journal)\b/.test(m[4])) res.notes.push("Abbreviated the journal name: " + res.data.journalAbbr + ".");
+    if (/\set al\.?$/.test(m[1])) res.notes.push("Kept \"et al.\" from the paste. Add the other authors if you want them listed.");
+    if (!res.data.pin) res.missing.pin = "Add the page you're citing, if you're citing a specific point.";
+    res.lead = ""; res.rest = line.slice(m[0].length);
+    return res;
+  }
+
+  function parse(text) {
+    var t = normalizePaste(text);
+    if (!clean(t)) return null;
+    // Remove Westlaw "Copy with Reference" footer lines and stray "(emphasis added)" notes.
+    t = t.replace(/\(\s*(?:emphasis|footnote|internal quotation marks?|citations?)[^)]*\)/gi, "");
+    // Articles first: "Author, Title, 95 Temp. L. Rev. 1" would otherwise look like a case reporter.
+    var res = parseArticle(t) || parseCase(t) || parseUnreported(t) || parseConstitution(t) || parseRegulation(t) || parseStatute(t);
+    return res;
+  }
+
+
+  // ---------- Checking citations already in a document ----------
+  // Only citation sentences are checked: sentences made up entirely of citations, in the main text
+  // or in footnotes. Citations inside ordinary sentences are left alone.
+  //
+  // Input: blocks in document order. A block is { scope: "body"|"footnote", para, footnote, text,
+  //   styles: [{ i, sc }] per character, refs: [{ offset, blocks: [...] }] (footnotes anchored in it) }.
+  // Output: { issues: [...], checked: number }.
+
+  var SIGNAL_CANON = { "see": "See", "see also": "See also", "see, e.g.,": "See, e.g.,", "e.g.,": "E.g.,", "cf.": "Cf.",
+    "but see": "But see", "but cf.": "But cf.", "see generally": "See generally", "accord": "Accord", "contra": "Contra",
+    "but see, e.g.,": "But see, e.g.,", "see also, e.g.,": "See also, e.g.,", "cf., e.g.,": "Cf., e.g.," };
+  var PIECE_SIGNAL_RE = /^(see\s+also,?\s+e\.g\.,|but\s+see,?\s+e\.g\.,|see,?\s+e\.g\.,|cf\.,?\s+e\.g\.,|see\s+also,?|see\s+generally,?|but\s+see,?|but\s+cf\.,?|see,?|cf\.,?|e\.g\.,|accord,?|contra,?|compare)(?=\s)/i;
+  var ABBR_LOWER = { "e.g": 1, "cf": 1, "id": 1, "al": 1, "ed": 1, "eds": 1, "cl": 1, "art": 1, "amend": 1, "pmbl": 1,
+    "n": 1, "nn": 1, "ch": 1, "pt": 1, "tit": 1, "supp": 1, "cert": 1, "v": 1, "vs": 1, "no": 1, "nos": 1, "p": 1,
+    "pp": 1, "para": 1, "paras": 1, "sec": 1, "secs": 1, "seq": 1, "viz": 1, "i.e": 1, "ex": 1, "rel": 1, "app": 1,
+    "dist": 1, "ct": 1, "cir": 1, "jan": 1, "feb": 1, "mar": 1, "apr": 1, "aug": 1, "sept": 1, "oct": 1, "nov": 1, "dec": 1 };
+  var PARTY_LOWER_OK = { "of": 1, "the": 1, "and": 1, "for": 1, "in": 1, "on": 1, "ex": 1, "rel.": 1, "re": 1, "de": 1,
+    "du": 1, "la": 1, "le": 1, "van": 1, "von": 1, "der": 1, "den": 1, "et": 1, "al.": 1, "a": 1, "an": 1, "to": 1, "at": 1,
+    "by": 1, "d/b/a": 1, "n/k/a": 1, "f/k/a": 1, "aka": 1, "v.": 1, "vs.": 1, "ex.": 1, "&": 1 };
+
+  // Same length as the input, so offsets stay valid.
+  function norm1(t) {
+    return String(t).replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"').replace(/ /g, " ")
+      .replace(/[‐‑]/g, "-");
+  }
+  function squash(t) { return clean(norm1(t)); }
+
+  function splitSentences(t) {
+    var out = [], start = 0, depth = 0;
+    for (var i = 0; i < t.length; i++) {
+      var c = t[i];
+      if (c === "(") depth++;
+      else if (c === ")") depth = Math.max(0, depth - 1);
+      if (depth || (c !== "." && c !== "?" && c !== "!")) continue;
+      var j = i + 1;
+      while (j < t.length && /["')\]]/.test(t[j])) j++;
+      if (j < t.length && !/\s/.test(t[j])) continue;
+      var k = j; while (k < t.length && /\s/.test(t[k])) k++;
+      if (k < t.length && !/[A-Z0-9§"'(]/.test(t[k])) continue;
+      if (c === ".") {
+        var b = i; while (b > 0 && /[A-Za-z'.]/.test(t[b - 1])) b--;
+        var token = t.slice(b, i);
+        var before = i > 0 ? t[i - 1] : "";
+        var boundary;
+        if (/[)\d*_]/.test(before)) boundary = true;
+        else if (!token) boundary = true;
+        else if (/^id$/i.test(token)) boundary = true;
+        else if (ABBR_LOWER[token.toLowerCase().replace(/\.$/, "")]) boundary = false;
+        else if (/^[A-Z]/.test(token)) boundary = false;           // Co., Inc., Jones. : treat as abbreviation
+        else boundary = token.length >= 2;                          // ordinary word: "held." "supra."
+        if (!boundary) continue;
+      }
+      out.push({ start: start, end: j });
+      start = k;
+      i = k - 1;
+    }
+    if (start < t.length && clean(t.slice(start))) out.push({ start: start, end: t.length });
+    return out;
+  }
+
+  function splitPieces(t, start, end) {
+    var out = [], depth = 0, s0 = start;
+    for (var i = start; i < end; i++) {
+      var c = t[i];
+      if (c === "(") depth++;
+      else if (c === ")") depth = Math.max(0, depth - 1);
+      else if (c === ";" && !depth) { out.push({ start: s0, end: i }); s0 = i + 1; }
+    }
+    out.push({ start: s0, end: end });
+    // trim whitespace from each piece
+    return out.map(function (p) {
+      while (p.start < p.end && /\s/.test(t[p.start])) p.start++;
+      while (p.end > p.start && /\s/.test(t[p.end - 1])) p.end--;
+      return p;
+    }).filter(function (p) { return p.end > p.start; });
+  }
+
+  function looksLikeParty(name) {
+    var words = clean(name).split(" ");
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (/^[a-z]/.test(w) && !PARTY_LOWER_OK[w.toLowerCase()]) return false;
+    }
+    return true;
+  }
+
+  function parseFullPiece(text) {
+    var tries = [parseArticle, parseCase, parseUnreported, parseConstitution, parseRegulation, parseStatute];
+    for (var i = 0; i < tries.length; i++) {
+      var r = tries[i](text);
+      if (!r || clean(r.lead || "") || clean(r.rest || "").replace(/^\.$/, "")) continue;
+      if ((r.type === "case" || r.type === "unreported") && !(looksLikeParty(r.data.party1) && looksLikeParty(r.data.party2))) continue;
+      return r;
+    }
+    return null;
+  }
+
+  function signalOf(text) {
+    var m = text.match(PIECE_SIGNAL_RE);
+    if (!m) return null;
+    var key = m[1].toLowerCase().replace(/\s+/g, " ").replace(/,$/, "").replace(/^(see|cf|but see|but cf|see also)\.?,? e\.g\.,$/, function (x) { return x; });
+    var canon = SIGNAL_CANON[key] || SIGNAL_CANON[key.replace(/,$/, "")] || SIGNAL_CANON[m[1].toLowerCase().replace(/\s+/g, " ")];
+    if (!canon) {
+      var k2 = key.replace(/,?\s+e\.g\.,?$/, ", e.g.,");
+      canon = SIGNAL_CANON[k2];
+    }
+    return { raw: m[1], canon: canon || m[1], len: m[0].length };
+  }
+
+  function lowerFirst(t) { return t ? t[0].toLowerCase() + t.slice(1) : t; }
+  function upperFirst(t) { return t ? t[0].toUpperCase() + t.slice(1) : t; }
+
+  function charStyles(segs) {
+    var out = [];
+    segs.forEach(function (x) { for (var i = 0; i < x.t.length; i++) out.push({ c: x.t[i], s: x.s }); });
+    return out;
+  }
+
+  // Compare letters and digits only, so spacing and punctuation style don't raise flags.
+  // Returns messages naming the words whose typeface is wrong, [] if all match, or null if the text differs.
+  function typefaceProblems(actualText, actualStyles, expectedSegs) {
+    var exp = [];
+    expectedSegs.forEach(function (x, si) {
+      for (var i = 0; i < x.t.length; i++) if (/[A-Za-z0-9]/.test(x.t[i])) exp.push({ c: x.t[i], s: x.s, seg: si });
+    });
+    var act = [];
+    for (var i = 0; i < actualText.length; i++) if (/[A-Za-z0-9]/.test(actualText[i])) act.push({ c: actualText[i], st: actualStyles[i] || {} });
+    if (exp.length !== act.length) return null;
+    var found = {}, order = [];
+    for (var j = 0; j < exp.length; j++) {
+      if (exp[j].c.toLowerCase() !== act[j].c.toLowerCase()) return null;
+      var wantI = exp[j].s === "i", wantSc = exp[j].s === "sc";
+      var hasI = !!act[j].st.i, hasSc = !!act[j].st.sc;
+      var msg = null;
+      if (wantI && !hasI) msg = "should be italic";
+      else if (!wantI && hasI) msg = "shouldn't be italic";
+      else if (wantSc && !hasSc) msg = "should be in small caps";
+      else if (!wantSc && hasSc) msg = "shouldn't be in small caps";
+      if (!msg) continue;
+      var key = exp[j].seg + "|" + msg;
+      if (!found[key]) { found[key] = { seg: exp[j].seg, msg: msg }; order.push(key); }
+    }
+    return order.map(function (k) {
+      var f = found[k];
+      var words = clean(expectedSegs[f.seg].t).replace(/^[,;]\s*/, "").replace(/[,;]\s*$/, "");
+      if (words.length > 40) words = words.slice(0, 37) + "…";
+      return "\u201c" + words + "\u201d " + f.msg + ".";
+    });
+  }
+
+  function segsFromActual(text, styles) {
+    var segs = [];
+    for (var i = 0; i < text.length; i++) {
+      var st = styles[i] || {};
+      var sty = st.sc ? "sc" : st.i ? "i" : null;
+      var last = segs[segs.length - 1];
+      if (last && last.s === sty) last.t += text[i]; else segs.push({ t: text[i], s: sty });
+    }
+    return segs;
+  }
+
+  function checkDocument(blocks, mode) {
+    mode = mode || "court";
+    var issues = [], checked = 0;
+    var seenCases = [];         // { vr, names: [] }
+    var lastSentenceCount = 0;  // citations in the previous citation sentence
+    var any = false;
+    var keyCount = {};
+
+    function addIssue(block, start, end, kind, extra) {
+      var raw = block.text.slice(start, end);
+      var group = (kind === "format" || kind === "typeface") ? "cite" : kind;
+      var base = group + "|" + (extra.suggested ? squash(toPlain(extra.suggested)) : squash(raw));
+      keyCount[base] = (keyCount[base] || 0) + 1;
+      issues.push({
+        kind: kind, key: base + "|" + keyCount[base],
+        scope: block.scope, para: block.para, footnote: block.footnote || null,
+        start: start, end: end, original: raw,
+        originalSegs: segsFromActual(raw, block.styles.slice(start, end)),
+        suggested: extra.suggested || null, messages: extra.messages || []
+      });
+    }
+
+    function checkPiece(block, p, k) {
+      var t = norm1(block.text);
+      var raw = t.slice(p.start, p.end);
+      var sig = signalOf(raw);
+      var restStart = p.start + (sig ? sig.len : 0);
+      while (restStart < p.end && /\s/.test(t[restStart])) restStart++;
+      var rest = t.slice(restStart, p.end);
+      var sigCanon = sig ? (k === 0 ? sig.canon : lowerFirst(sig.canon)) : "";
+      if (sig && /^compare$/i.test(sig.raw)) return false; // "Compare ... with ..." isn't checked
+
+      var segsFor = function (body) {
+        var segs = [];
+        if (sigCanon) { segs.push(seg(sigCanon, "i")); segs.push(seg(" ")); }
+        return finish(segs.concat(body), { period: false });
+      };
+      var compare = function (expected, label) {
+        var exp = toPlain(expected);
+        var end = p.end;
+        // The sentence's final period belongs to citations ending in an abbreviation ("Id.", "et seq.").
+        if (/\.$/.test(exp) && !/\.$/.test(raw) && t[end] === ".") end++;
+        var actual = t.slice(p.start, end);
+        if (squash(actual) !== squash(exp)) {
+          addIssue(block, p.start, end, "format", { suggested: expected, messages: label || [] });
+          return;
+        }
+        var probs = typefaceProblems(actual, block.styles.slice(p.start, end), expected);
+        if (probs && probs.length) addIssue(block, p.start, end, "typeface", { suggested: expected, messages: probs });
+      };
+
+      var m;
+      // Id.
+      if ((m = rest.match(/^(id)\.?(\s+(?:at\s+\S.*|§+\s*\S.*|art\..*|amend\..*|cl\..*))?$/i))) {
+        var idWord = (sigCanon || k > 0) ? "id." : "Id.";
+        compare(segsFor([seg(idWord, "i"), seg(m[2] ? " " + clean(m[2]) : "")]));
+        if (k === 0) {
+          if (!any) addIssue(block, p.start, p.end, "order", { messages: ["Id. appears before any citation, so it has nothing to refer to."] });
+          else if (lastSentenceCount > 1) addIssue(block, p.start, p.end, "order", { messages: ["Id. follows a citation sentence with more than one source, so it's unclear which one it means (Rule 4.1). Use a short form instead."] });
+        }
+        return true;
+      }
+      // supra
+      if ((m = rest.match(/^(.+?),\s+supra\b(.*)$/))) {
+        var nm = clean(m[1]).toLowerCase();
+        var isCase = seenCases.some(function (c) { return c.names.some(function (n) { return n && n.toLowerCase() === nm; }); });
+        compare(segsFor([seg(clean(m[1]) + ", "), seg("supra", "i"), seg(m[2])]));
+        if (isCase) addIssue(block, p.start, p.end, "order", { messages: ["Cases can't be cited with supra. Use a short form like " + clean(m[1]) + ", [volume] [reporter] at [page] (Rule 10.9)."] });
+        return true;
+      }
+      // Short case form: Name, 123 F.3d at 460
+      if ((m = rest.match(new RegExp("^(.+?),\\s+(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+at\\s+(\\*?\\d[\\d\\-–]*(?:\\s*n\\.\\s*\\d+)?)$")))) {
+        var vr = m[2] + " " + fixReporter(m[3]);
+        compare(segsFor([seg(clean(m[1]), "i"), seg(", " + vr + " at " + m[4].replace(/\s/g, ""))]));
+        if (!seenCases.some(function (c) { return c.vr === vr; })) {
+          addIssue(block, p.start, p.end, "order", { messages: ["This short form comes before the case's full citation. Cite a case in full the first time (Rule 10.9)."] });
+        }
+        return true;
+      }
+      // Short Westlaw / Lexis form: Name, 2019 WL 1234567, at *4
+      if ((m = rest.match(/^(.+?),\s+(\d{4})\s+(WL|U\.S\.\s*(?:Dist\.|App\.)?\s*LEXIS|[A-Z][A-Za-z. ]*LEXIS)\s+(\d+)(?:,\s+at\s+(\*?\s*\d[\d\-–*]*))?$/))) {
+        var db = m[2] + " " + clean(m[3]) + " " + m[4];
+        compare(segsFor([seg(clean(m[1]), "i"), seg(", " + db + (m[5] ? ", at " + starPin(m[5].replace(/\s/g, "")) : ""))]));
+        if (!seenCases.some(function (c) { return c.vr === db; })) {
+          addIssue(block, p.start, p.end, "order", { messages: ["This short form comes before the case's full citation. Cite a case in full the first time (Rule 10.9)."] });
+        }
+        return true;
+      }
+      // Full citation
+      var r = parseFullPiece(rest);
+      if (!r) return false;
+      var expected = full(r.type, r.data, mode, { signal: sigCanon, period: false });
+      var why = r.notes.filter(function (n) { return !/Read only the first/.test(n); });
+      if (r.type === "case" || r.type === "unreported") {
+        var asTyped = clean(r.data.party1 + (r.data.party2 ? " v. " + r.data.party2 : ""));
+        if (squash(caseName(r.data)) !== squash(asTyped)) why.unshift("Abbreviates words in the party names (Table T6).");
+        if (r.type === "case" && /(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d/.test(rest)) why.push("Published cases give only the year, not the exact date.");
+        if (r.type === "unreported" && squash(normalizeDate(r.data.date)) !== squash((rest.match(/\(([^()]*)\)\s*$/) || ["", ""])[1].replace(clean(r.data.court), ""))) why.push("Uses the Bluebook's month abbreviations.");
+      }
+      if (sig && sig.raw !== sigCanon) why.push("Signal should read \u201c" + sigCanon + "\u201d.");
+      compare(expected, why);
+      var questions = Object.keys(r.missing).filter(function (f) { return f !== "pin" && f !== "page"; })
+        .map(function (f) { return r.missing[f]; });
+      if (questions.length) addIssue(block, p.start, p.end, "incomplete", { suggested: null, messages: questions });
+      if (r.type === "case") {
+        seenCases.push({ vr: r.data.volume + " " + r.data.reporter, names: [caseShortName(r.data), abbreviateParty(r.data.party1), abbreviateParty(r.data.party2)] });
+      } else if (r.type === "unreported") {
+        seenCases.push({ vr: r.data.dbYear + " " + r.data.database + " " + r.data.dbNumber, names: [caseShortName(r.data), abbreviateParty(r.data.party1), abbreviateParty(r.data.party2)] });
+      }
+      return true;
+    }
+
+    function checkBlock(block) {
+      var t = norm1(block.text);
+      var events = [];
+      splitSentences(t).forEach(function (sn) {
+        var end = sn.end;
+        // Drop the sentence's own closing quote marks and period from the citations.
+        while (end > sn.start && /["'\s]/.test(t[end - 1])) end--;
+        if (t[end - 1] === ".") end--;
+        events.push({ at: sn.start, sentence: { start: sn.start, end: end } });
+      });
+      (block.refs || []).forEach(function (r) { events.push({ at: r.offset, ref: r }); });
+      events.sort(function (a, b) { return a.at - b.at || (a.ref ? 1 : -1); });
+      events.forEach(function (ev) {
+        if (ev.ref) { ev.ref.blocks.forEach(checkBlock); return; }
+        var pieces = splitPieces(t, ev.sentence.start, ev.sentence.end);
+        if (!pieces.length) return;
+        // A citation sentence starts with a citation; otherwise it's ordinary prose and is skipped.
+        var count = 0;
+        for (var k = 0; k < pieces.length; k++) {
+          var ok = checkPiece(block, pieces[k], k);
+          if (k === 0 && !ok) return;
+          if (ok) { count++; checked++; }
+        }
+        any = true;
+        lastSentenceCount = count;
+      });
+    }
+
+    blocks.forEach(checkBlock);
+    return { issues: issues, checked: checked };
+  }
+
   // ---------- Output helpers ----------
 
   function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
   function toPlain(segs) { return segs.map(function (x) { return x.t; }).join(""); }
 
+  // Typographic apostrophes (Nat’l, Dep’t) to match what Word types.
+  function curly(t) { return String(t).replace(/'/g, "\u2019"); }
+
   function toHtml(segs) {
+    segs = segs.map(function (x) { return { t: curly(x.t), s: x.s }; });
     return segs.map(function (x) {
       if (x.s === "i") return "<i>" + esc(x.t) + "</i>";
       if (x.s === "sc") return '<span style="font-variant:small-caps">' + esc(x.t) + "</span>";
@@ -577,6 +1176,7 @@
   // A minimal Word package with one paragraph of runs. Runs carry only italic / small caps
   // so they pick up the surrounding font in the document.
   function toOoxml(segs) {
+    segs = segs.map(function (x) { return { t: curly(x.t), s: x.s }; });
     var runs = segs.map(function (x) {
       var rpr = x.s === "i" ? "<w:rPr><w:i/></w:rPr>" : x.s === "sc" ? "<w:rPr><w:smallCaps/></w:rPr>" : "";
       return "<w:r>" + rpr + '<w:t xml:space="preserve">' + esc(x.t) + "</w:t></w:r>";
@@ -595,7 +1195,8 @@
     full: full, short: short, id: id,
     abbreviateJournal: abbreviateJournal, abbreviateParty: abbreviateParty, caseName: caseName,
     caseShortName: caseShortName, authorShort: authorShort,
-    toPlain: toPlain, toHtml: toHtml, toOoxml: toOoxml, SIGNALS: SIGNALS
+    toPlain: toPlain, toHtml: toHtml, toOoxml: toOoxml, SIGNALS: SIGNALS, parse: parse, normalizeDate: normalizeDate,
+    checkDocument: checkDocument, splitSentences: splitSentences
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Bluebook = api;
