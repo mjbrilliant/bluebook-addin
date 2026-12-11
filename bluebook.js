@@ -1250,7 +1250,11 @@
       "</w:p></w:body></w:document></pkg:xmlData></pkg:part></pkg:package>";
   }
 
+  // Bump whenever the checker's rules change: progress counts saved under another version are reset.
+  var VERSION = "2026.12.11-2";
+
   var api = {
+    VERSION: VERSION,
     full: full, short: short, id: id,
     abbreviateJournal: abbreviateJournal, abbreviateParty: abbreviateParty, caseName: caseName,
     caseShortName: caseShortName, authorShort: authorShort,

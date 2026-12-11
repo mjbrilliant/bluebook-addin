@@ -177,7 +177,7 @@
   function update() {
     var p = $("preview");
     if (!hasContent()) {
-      p.className = "preview empty"; p.textContent = "Fill in the fields to see the citation.";
+      p.className = "preview empty"; p.textContent = "Fill in the details to see the citation.";
       $("insertBtn").disabled = $("copyBtn").disabled = true;
       return;
     }
@@ -270,26 +270,26 @@
 
   function renderCited() {
     var list = $("citedList");
-    $("citedCount").textContent = store.sources.length ? "(" + store.sources.length + ")" : "";
+    $("citedCount").textContent = store.sources.length ? store.sources.length : "";
     if (!store.sources.length) {
-      list.innerHTML = '<p class="muted">Nothing yet. Citations you insert from the New citation tab show up here.</p>';
+      list.innerHTML = '<div class="empty-state"><b>Nothing cited yet</b>Citations you insert from the New citation tab show up here, ready for <i>Id.</i> and short forms.</div>';
       return;
     }
     list.innerHTML = store.sources.slice().reverse().map(function (s) {
       var isLast = s.id === store.lastId;
       var supraType = s.type === "article" || s.type === "book" || s.type === "website";
       return '<div class="card' + (isLast ? " last" : "") + '" data-id="' + s.id + '">' +
-        '<span class="tag">' + TYPE_NAMES[s.type] + (isLast ? " · cited last" : "") + "</span>" +
+        '<span class="tag">' + TYPE_NAMES[s.type] + (isLast ? ' <span class="pill">cited last</span>' : "") + "</span>" +
         '<div class="cite">' + B.toHtml(B.full(s.type, s.data, state.mode, {})) + "</div>" +
         '<div class="row"><input class="pin" placeholder="' + (s.type === "statute" || s.type === "regulation" ? "Section" : s.type === "unreported" ? "Star page" : "Pin cite") + '">' +
         (supraType && state.mode === "review" ? '<input class="noteNum" placeholder="Footnote #" value="' + escAttr(s.note || "") + '">' : "") +
         '<select class="sig">' + B.SIGNALS.map(function (x) { return '<option value="' + x + '">' + (x || "No signal") + "</option>"; }).join("") + "</select></div>" +
         '<div class="btns">' +
-        '<button class="btn small" data-act="id"' + (isLast ? "" : ' title="Id. is only right when this was the last source cited"') + "><i>Id.</i></button>" +
+        '<button class="btn small' + (isLast ? " primary" : "") + '" style="flex:0 0 auto" data-act="id"' + (isLast ? "" : ' title="Id. is only right when this was the last source cited"') + "><i>Id.</i></button>" +
         '<button class="btn small" data-act="short">Short form</button>' +
         '<button class="btn small" data-act="full">Full again</button>' +
         '<button class="btn small" data-act="copy">Copy short</button>' +
-        '<button class="btn small" data-act="remove" title="Remove from this list">✕</button>' +
+        '<span class="spacer"></span><button class="btn small ghost" data-act="remove" title="Remove from this list" aria-label="Remove from this list">✕</button>' +
         "</div></div>";
     }).join("");
   }
@@ -598,13 +598,15 @@
   // ----- progress across checks -----
   function saveCheck() {
     if (!inWord) return;
-    Office.context.document.settings.set("bluebookCheck", { mode: check.mode, baseline: check.baseline });
+    Office.context.document.settings.set("bluebookCheck", { mode: check.mode, baseline: check.baseline, engine: B.VERSION });
     Office.context.document.settings.saveAsync(function () {});
   }
   function loadCheck() {
     if (!inWord) return;
     var saved = Office.context.document.settings.get("bluebookCheck");
-    if (saved && saved.baseline) { check.baseline = saved.baseline; check.mode = saved.mode; }
+    // A count saved by an older version of the checker would treat flags the new version no longer raises
+    // as "fixed", so start the count over whenever the checker changes.
+    if (saved && saved.baseline && saved.engine === B.VERSION) { check.baseline = saved.baseline; check.mode = saved.mode; }
   }
 
   function mergeBaseline(issues) {
@@ -687,16 +689,31 @@
       (ignored.length ? " · " + ignored.length + " ignored" : "") + " · updates as you edit";
 
     var open = check.issues.filter(function (x) { return base[x.key] && base[x.key].status === "open"; });
-    $("issueList").innerHTML = open.map(function (x, i) {
+    $("checkCount").textContent = check.blocks && open.length ? open.length : "";
+
+    // Filter chips by kind of problem
+    var counts = {};
+    open.forEach(function (x) { counts[x.kind] = (counts[x.kind] || 0) + 1; });
+    var kinds = Object.keys(KIND_NAMES).filter(function (k) { return counts[k]; });
+    if (check.filter && !counts[check.filter]) check.filter = null;
+    $("issueFilters").innerHTML = kinds.length > 1 ?
+      '<button class="chip' + (check.filter ? "" : " on") + '" data-kind="">All ' + open.length + "</button>" +
+      kinds.map(function (k) {
+        return '<button class="chip' + (check.filter === k ? " on" : "") + '" data-kind="' + k + '"><span class="dot ' + k + '"></span>' + KIND_NAMES[k] + " " + counts[k] + "</button>";
+      }).join("") : "";
+
+    var shown = open.filter(function (x) { return !check.filter || x.kind === check.filter; });
+    $("issueList").innerHTML = shown.map(function (x) {
       var where = x.scope === "footnote" ? "Footnote " + x.footnote : "Main text";
-      return '<div class="card issue" data-i="' + check.issues.indexOf(x) + '">' +
-        '<span class="tag ' + x.kind + '">' + KIND_NAMES[x.kind] + '</span><span class="where">' + where + "</span>" +
-        '<div class="lbl">In document</div><div class="cite">' + B.toHtml(x.originalSegs) + "</div>" +
-        (x.suggested ? '<div class="lbl">Suggested</div><div class="cite">' + B.toHtml(x.suggested) + "</div>" : "") +
+      return '<div class="card issue ' + x.kind + '" data-i="' + check.issues.indexOf(x) + '">' +
+        '<div class="head"><span class="tag">' + KIND_NAMES[x.kind] + '</span><span class="where">' + where + "</span></div>" +
+        '<div class="diff' + (x.suggested ? " was" : "") + '"><div class="lbl">In document</div><div class="cite">' + B.toHtml(x.originalSegs) + "</div></div>" +
+        (x.suggested ? '<div class="diff now"><div class="lbl">Suggested</div><div class="cite">' + B.toHtml(x.suggested) + "</div></div>" : "") +
         (x.messages.length ? "<ul>" + x.messages.map(function (m) { return "<li>" + escAttr(m) + "</li>"; }).join("") + "</ul>" : "") +
-        '<div class="btns"><button class="btn small" data-act="goto">Go to</button>' +
-        (x.suggested ? '<button class="btn small" data-act="fix">Fix</button>' : "") +
-        '<button class="btn small" data-act="ignore">Ignore</button></div></div>';
+        '<div class="btns">' +
+        (x.suggested ? '<button class="btn small good" data-act="fix">Fix</button>' : "") +
+        '<button class="btn small" data-act="goto">Go to</button>' +
+        '<span class="spacer"></span><button class="btn small ghost" data-act="ignore">Ignore</button></div></div>';
     }).join("");
 
     var fw = $("fixedWrap");
@@ -744,6 +761,7 @@
       $("tab-new").hidden = t.dataset.tab !== "new";
       $("tab-cited").hidden = t.dataset.tab !== "cited";
       $("tab-check").hidden = t.dataset.tab !== "check";
+      window.scrollTo(0, 0);
       if (t.dataset.tab === "cited") renderCited();
       if (t.dataset.tab === "check" && check.baseline && !check.blocks) runCheck();
     });
@@ -774,6 +792,10 @@
       saveCheck(); renderCheck(); runCheck();
     });
     $("issueList").addEventListener("click", onIssueClick);
+    $("issueFilters").addEventListener("click", function (e) {
+      var c = e.target.closest(".chip"); if (!c) return;
+      check.filter = c.dataset.kind || null; renderCheck();
+    });
     $("fixedToggle").addEventListener("click", function () { check.showFixed = !check.showFixed; renderCheck(); });
     if (!inWord) $("checkBtn").title = "Open this panel inside Word to check a document.";
     loadCheck();
