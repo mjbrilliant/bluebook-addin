@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bluebook Citations</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<script src="bluebook.js"></script>
+<style>
+  :root {
+    --ink: #1f2328; --muted: #656d76; --line: #d8dee4; --bg: #ffffff; --soft: #f6f8fa;
+    --accent: #1f4e79; --accent-ink: #ffffff; --ok: #1a7f37; --warn: #9a6700;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: 12px 14px 8px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 6px; }
+  .seg button { flex: 1; border: 0; background: var(--bg); padding: 5px 4px; font: inherit; font-size: 12px; cursor: pointer; color: var(--ink); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); color: var(--accent-ink); }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1; border: 0; background: none; padding: 9px 4px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+  main { padding: 12px 14px 20px; }
+  label { display: block; font-size: 12px; font-weight: 600; margin: 10px 0 3px; }
+  label .hint { font-weight: 400; color: var(--muted); }
+  input, select, textarea { width: 100%; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  textarea { resize: vertical; min-height: 34px; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #8fb4d9; border-color: var(--accent); }
+  .check { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+  .check input { width: auto; }
+  .preview { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-family: "Times New Roman", Times, serif; font-size: 15px; min-height: 44px; word-wrap: break-word; }
+  .preview.empty { color: var(--muted); font-family: inherit; font-size: 12px; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  .btn { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 7px 10px; font: inherit; font-weight: 600; cursor: pointer; color: var(--ink); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); flex: 1; }
+  .btn.small { padding: 4px 8px; font-size: 12px; font-weight: 500; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .status { margin-top: 8px; font-size: 12px; min-height: 16px; }
+  .status.ok { color: var(--ok); } .status.err { color: #cf222e; }
+  .card { border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin-bottom: 10px; }
+  .card.last { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .card .cite { font-family: "Times New Roman", Times, serif; font-size: 14px; margin-bottom: 8px; }
+  .card .row input { padding: 4px 6px; }
+  .card .btns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .tag { display: inline-block; font-size: 11px; color: var(--accent); font-weight: 600; margin-bottom: 4px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .note { font-size: 11.5px; color: var(--muted); margin-top: 16px; border-top: 1px solid var(--line); padding-top: 10px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bluebook Citations</h1>
+  <div class="seg" id="modeSeg">
+    <button data-mode="court" class="on" title="Bluepages: briefs, memos, court documents">Court document</button>
+    <button data-mode="review" title="Law review footnotes: large and small caps">Law review</button>
+  </div>
+  <div class="seg" id="targetSeg">
+    <button data-target="cursor" class="on">Insert at cursor</button>
+    <button data-target="footnote">Insert as footnote</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button data-tab="new" class="on">New citation</button>
+  <button data-tab="cited">Already cited <span id="citedCount"></span></button>
+</nav>
+
+<main>
+  <section id="tab-new">
+    <label for="type">Source type</label>
+    <select id="type">
+      <option value="case">Case</option>
+      <option value="statute">Statute</option>
+      <option value="regulation">Regulation (C.F.R.)</option>
+      <option value="constitution">Constitution</option>
+      <option value="article">Law review / journal article</option>
+      <option value="book">Book</option>
+      <option value="website">Website</option>
+    </select>
+
+    <div id="fields"></div>
+
+    <label for="signal">Signal</label>
+    <select id="signal"></select>
+    <label class="check"><input type="checkbox" id="lowercase"> Citation clause inside a sentence (lowercase first word)</label>
+
+    <div class="preview empty" id="preview">Fill in the fields to see the citation.</div>
+    <div class="actions">
+      <button class="btn primary" id="insertBtn">Insert</button>
+      <button class="btn" id="copyBtn">Copy</button>
+      <button class="btn" id="clearBtn" title="Clear the form">Clear</button>
+    </div>
+    <div class="status" id="status"></div>
+  </section>
+
+  <section id="tab-cited" hidden>
+    <p class="muted">Sources you've inserted in this document. Use <i>Id.</i> when the source is the one you cited last (outlined in blue), or a short form after that.</p>
+    <div id="citedList"></div>
+    <div class="status" id="status2"></div>
+  </section>
+
+  <p class="note">Formats citations from what you enter, using rules written from general Bluebook knowledge, not the book itself. Check unusual sources against your copy of <i>The Bluebook</i>.</p>
+</main>
+
+<datalist id="reporters">
+  <option>U.S.</option><option>S. Ct.</option><option>L. Ed. 2d</option>
+  <option>F.</option><option>F.2d</option><option>F.3d</option><option>F.4th</option><option>F. App'x</option>
+  <option>F. Supp.</option><option>F. Supp. 2d</option><option>F. Supp. 3d</option><option>B.R.</option><option>F.R.D.</option>
+  <option>A.</option><option>A.2d</option><option>A.3d</option><option>P.2d</option><option>P.3d</option>
+  <option>N.E.2d</option><option>N.E.3d</option><option>N.W.2d</option><option>S.E.2d</option>
+  <option>S.W.2d</option><option>S.W.3d</option><option>So. 2d</option><option>So. 3d</option>
+  <option>Pa.</option><option>Pa. Super.</option><option>Pa. Commw.</option>
+  <option>N.J.</option><option>N.J. Super.</option><option>N.Y.3d</option><option>N.Y.S.3d</option>
+  <option>Cal. 5th</option><option>Cal. App. 5th</option><option>Cal. Rptr. 3d</option>
+</datalist>
+<datalist id="courts">
+  <option>1st Cir.</option><option>2d Cir.</option><option>3d Cir.</option><option>4th Cir.</option><option>5th Cir.</option>
+  <option>6th Cir.</option><option>7th Cir.</option><option>8th Cir.</option><option>9th Cir.</option><option>10th Cir.</option>
+  <option>11th Cir.</option><option>D.C. Cir.</option><option>Fed. Cir.</option>
+  <option>E.D. Pa.</option><option>M.D. Pa.</option><option>W.D. Pa.</option><option>D.N.J.</option><option>D. Del.</option>
+  <option>S.D.N.Y.</option><option>E.D.N.Y.</option><option>D.D.C.</option><option>N.D. Cal.</option><option>C.D. Cal.</option><option>N.D. Ill.</option>
+  <option>Bankr. E.D. Pa.</option>
+  <option>Pa.</option><option>Pa. Super. Ct.</option><option>Pa. Commw. Ct.</option>
+  <option>N.J.</option><option>N.J. Super. Ct. App. Div.</option><option>N.Y.</option><option>N.Y. App. Div.</option>
+  <option>Cal.</option><option>Cal. Ct. App.</option><option>Del.</option><option>Del. Ch.</option>
+</datalist>
+<datalist id="codes">
+  <option>U.S.C.</option><option>U.S.C.A.</option><option>U.S.C.S.</option>
+  <option>Pa. Cons. Stat.</option><option>Pa. Stat. Ann.</option><option>N.J. Stat. Ann.</option>
+  <option>N.Y. Penal Law</option><option>Cal. Penal Code</option><option>Cal. Civ. Code</option><option>Del. Code Ann. tit.</option>
+</datalist>
+<datalist id="jurisdictions">
+  <option>U.S.</option><option>Pa.</option><option>N.J.</option><option>N.Y.</option><option>Cal.</option><option>Del.</option><option>Md.</option>
+</datalist>
+
+<script src="taskpane.js"></script>
+</body>
+</html>
