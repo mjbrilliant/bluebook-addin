@@ -639,6 +639,9 @@
     return { party1: trim(clean(parts[0] || "")), party2: trim(clean(parts.slice(1).join(" v. "))), docket: docket };
   }
 
+  // Pins lose stray spaces, except before a footnote reference: "930 n.9", "12 nn.3-4".
+  function normPin(p) { return String(p || "").replace(/\s+/g, "").replace(/(\d)(nn?\.)/, "$1 $2"); }
+
   function parseCourtParen(inner) {
     inner = clean(inner);
     var out = { court: "", year: "", date: "" };
@@ -664,7 +667,7 @@
     var pinRe = star
       ? /^,?\s*(?:at\s*)?\*\s*(\d+(?:\s*[-–]\s*\*?\d+)?)/
       : /^,\s*(?:at\s+)?\*?(\d+(?:\s*[-–]\s*\d+)?(?:\s*n\.\s*\d+)?)(?!\s+[A-Z])(?!\d)/;
-    if ((m = rest.match(pinRe))) { out.pin = m[1].replace(/\s/g, ""); rest = rest.slice(m[0].length); }
+    if ((m = rest.match(pinRe))) { out.pin = normPin(m[1]); rest = rest.slice(m[0].length); }
     var parRe = new RegExp("^,\\s*\\d+\\s+" + REPORTER_TOKEN + "\\s+\\d+(?:,\\s*(?:at\\s*)?\\*?\\d+(?:[-–]\\*?\\d+)?(?!\\d)(?!\\s+[A-Z]))?");
     while ((m = rest.match(parRe))) { out.parallel++; rest = rest.slice(m[0].length); }
     if ((m = rest.match(/^\s*\(([^()]*)\)/))) {
@@ -707,9 +710,9 @@
     var m, found = null;
     while ((m = re.exec(text))) {
       var rep = clean(m[2]);
-      if (/LEXIS|WL$|^WL\b|U\.S\.C|C\.F\.R|Const/.test(rep)) continue;
+      if (/LEXIS|WL$|^WL\b|U\.S\.C|C\.F\.R|Const|U\.N\.T\.S|U\.S\.T\.|T\.I\.A\.S|I\.L\.M|^Stat\.|Fed\. ?Reg|Cong\. ?Rec|L\.N\.T\.S/.test(rep)) continue;
       var name = nameBefore(text.slice(0, m.index));
-      if (!name) continue;
+      if (!name || /^\d/.test(name)) continue;
       found = { m: m, rep: rep, name: name };
       break; // the first full citation is the one to use
     }
@@ -843,15 +846,16 @@
   function parseArticle(text) {
     var line = text.split("\n").map(clean).filter(Boolean).pop() || "";
     line = line.replace(SIGNAL_RE, "").replace(/\.$/, "");
-    var m = line.match(/^(.+?),\s+(.+),\s+(\d+)\s+(.+?)\s+(\d+)(?:,\s*(\d+(?:\s*[-–]\s*\d+)?(?:\s*n\.\s*\d+)?))?\s*\((?:[^()]*?\s)?(\d{4})\)(?:\s*\((.+)\))?/);
+    var m = line.match(/^(.+?),\s+(.+),\s+(\d+)\s+(.+?)\s+(\d+)(?:,\s*(\d+(?:\s*[-–]\s*\d+)?(?:\s*nn?\.\s*\d+(?:[-–]\d+)?)?))?(?:\s*\((?:[^()]*?\s)?(\d{4})\))?(?:\s*\((.+)\))?/);
     if (!m || / v\. /.test(m[1] + m[2])) return null;
     if (!/(L\.|Rev\.|J\.|Law|Review|Journal|Q\.)/.test(m[4])) return null;
     var res = { type: "article", data: { authors: m[1].replace(/\s+&\s+/g, "; ").replace(/\s+and\s+/g, "; "), title: m[2],
       volume: m[3], journal: m[4], journalAbbr: /\b(Law|Review|Journal)\b/.test(m[4]) ? abbreviateJournal(m[4]) : m[4],
-      page: m[5], pin: (m[6] || "").replace(/\s/g, ""), year: m[7], parenthetical: m[8] || "" }, notes: [], missing: {} };
+      page: m[5], pin: normPin(m[6]), year: m[7] || "", parenthetical: m[8] || "" }, notes: [], missing: {} };
     if (/\b(Law|Review|Journal)\b/.test(m[4])) res.notes.push("Abbreviated the journal name: " + res.data.journalAbbr + ".");
     if (/\set al\.?$/.test(m[1])) res.notes.push("Kept \"et al.\" from the paste. Add the other authors if you want them listed.");
     if (!res.data.pin) res.missing.pin = "Add the page you're citing, if you're citing a specific point.";
+    if (!res.data.year) res.missing.year = "Year of publication?";
     res.lead = ""; res.rest = line.slice(m[0].length);
     return res;
   }
@@ -882,6 +886,8 @@
   var ABBR_LOWER = { "e.g": 1, "cf": 1, "id": 1, "al": 1, "ed": 1, "eds": 1, "cl": 1, "art": 1, "amend": 1, "pmbl": 1,
     "n": 1, "nn": 1, "ch": 1, "pt": 1, "tit": 1, "supp": 1, "cert": 1, "v": 1, "vs": 1, "no": 1, "nos": 1, "p": 1,
     "pp": 1, "para": 1, "paras": 1, "sec": 1, "secs": 1, "seq": 1, "viz": 1, "i.e": 1, "ex": 1, "rel": 1, "app": 1,
+    "arts": 1, "cls": 1, "chs": 1, "pts": 1, "amends": 1, "subch": 1, "subsec": 1, "subsecs": 1, "ann": 1,
+    "vol": 1, "vols": 1, "ser": 1, "approx": 1, "ibid": 1,
     "dist": 1, "ct": 1, "cir": 1, "jan": 1, "feb": 1, "mar": 1, "apr": 1, "aug": 1, "sept": 1, "oct": 1, "nov": 1, "dec": 1 };
   var PARTY_LOWER_OK = { "of": 1, "the": 1, "and": 1, "for": 1, "in": 1, "on": 1, "ex": 1, "rel.": 1, "re": 1, "de": 1,
     "du": 1, "la": 1, "le": 1, "van": 1, "von": 1, "der": 1, "den": 1, "et": 1, "al.": 1, "a": 1, "an": 1, "to": 1, "at": 1,
@@ -1028,10 +1034,13 @@
     return segs;
   }
 
+  function articleKey(title) { return clean(title).toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim(); }
+
   function checkDocument(blocks, mode) {
     mode = mode || "court";
     var issues = [], checked = 0;
     var seenCases = [];         // { vr, names: [] }
+    var seenArticles = [];      // { title, author, footnote }
     var lastSentenceCount = 0;  // citations in the previous citation sentence
     var any = false;
     var keyCount = {};
@@ -1118,14 +1127,14 @@
       if ((m = rest.match(/^(.+?),?\s+at\s+(\*?\d[\d\-–]*(?:\s*n\.\s*\d+)?)$/)) && !/\d/.test(m[1])) {
         var hit = findCase(m[1]);
         if (!hit) return false;
-        addIssue(block, p.start, p.end, "format", { suggested: segsFor([seg(clean(m[1]), "i"), seg(", " + hit.vr + " at " + m[2].replace(/\s/g, ""))]),
+        addIssue(block, p.start, p.end, "format", { suggested: segsFor([seg(clean(m[1]), "i"), seg(", " + hit.vr + " at " + normPin(m[2]))]),
           messages: ["A case's short form needs the volume and reporter (Rule 10.9)."] });
         return true;
       }
       // Short case form: Name, 123 F.3d at 460
       if ((m = rest.match(new RegExp("^(.+?),\\s+(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+at\\s+(\\*?\\d[\\d\\-–]*(?:\\s*n\\.\\s*\\d+)?)$"))) && looksLikeParty(m[1].replace(/\s+v\.\s+/, " "))) {
         var vr = m[2] + " " + fixReporter(m[3]);
-        compare(segsFor([seg(clean(m[1]), "i"), seg(", " + vr + " at " + m[4].replace(/\s/g, ""))]));
+        compare(segsFor([seg(clean(m[1]), "i"), seg(", " + vr + " at " + normPin(m[4]))]));
         if (!seenCases.some(function (c) { return c.vr === vr; })) {
           addIssue(block, p.start, p.end, "order", { messages: ["This short form comes before the case's full citation. Cite a case in full the first time (Rule 10.9)."] });
         }
@@ -1143,6 +1152,31 @@
       // Full citation
       var r = parseFullPiece(rest);
       if (!r) return false;
+      if (r.type === "article") {
+        var key = articleKey(r.data.title);
+        if (r.data.year) {
+          seenArticles.push({ key: key, author: authorShort(r.data.authors), footnote: block.footnote || 0 });
+        } else {
+          // "Author, Title, 47 J. 801" with no year: usually a shortened repeat of an article cited in full earlier.
+          var prior = null;
+          for (var ai = seenArticles.length - 1; ai >= 0; ai--) {
+            var a = seenArticles[ai];
+            if (a.key && key && (a.key === key || a.key.indexOf(key) === 0 || key.indexOf(a.key) === 0)) { prior = a; break; }
+          }
+          if (prior) {
+            var who = prior.author || authorShort(r.data.authors);
+            var noteRef = mode === "review" && prior.footnote ? " note " + prior.footnote : "";
+            var supraMsg = "This article was already cited in full" + (prior.footnote ? " in footnote " + prior.footnote : " above") +
+              ". After that, use the short form: " + who + ", supra" + noteRef + ", at [page] (Rule 16.9).";
+            if (r.data.pin) {
+              addIssue(block, p.start, p.end, "order", { suggested: segsFor([seg(who + ", "), seg("supra", "i"), seg(noteRef + ", at " + r.data.pin)]), messages: [supraMsg.replace(", at [page]", ", at " + r.data.pin)] });
+            } else {
+              addIssue(block, p.start, p.end, "order", { messages: [supraMsg] });
+            }
+            return true;
+          }
+        }
+      }
       var expected = full(r.type, r.data, mode, { signal: sigCanon, period: false });
       var why = r.notes.filter(function (n) { return !/Read only the first/.test(n); });
       if (r.type === "case" || r.type === "unreported") {
@@ -1251,7 +1285,7 @@
   }
 
   // Bump whenever the checker's rules change: progress counts saved under another version are reset.
-  var VERSION = "2026.12.11-2";
+  var VERSION = "2026.12.11-3";
 
   var api = {
     VERSION: VERSION,
