@@ -146,6 +146,16 @@
   .diff.now { background: var(--ok-soft); } .diff.now .lbl { color: var(--ok); }
   .issue ul { margin: 8px 0 0; padding-left: 17px; font-size: 12px; color: var(--ink); }
   .issue li + li { margin-top: 3px; }
+  .later { border: 1px solid #ecd98a; background: #fffbea; border-radius: var(--radius); padding: 10px 12px; margin: 12px 0; }
+  .later-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .later p { margin: 6px 0 0; font-size: 11.5px; }
+  .btn.mark { background: #ffe94d; border-color: #e0c62a; color: #4a3d00; }
+  .btn.mark:hover { background: #ffe11f; border-color: #cdb21a; }
+  .btn.mark.on { background: #fff; }
+  .later-item { border-top: 1px solid #f0e3ad; padding: 8px 0; margin-top: 8px; }
+  .later-item .cite { font-family: var(--serif); font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+  .later-item .btns { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+  .later-item .where { font-size: 11px; color: var(--muted); flex: 1; }
   .fixedlist { font-size: 12px; color: var(--muted); margin-top: 8px; }
   .fixedlist div { padding: 5px 0; border-bottom: 1px solid var(--line); }
   .fixedlist div::before { content: "✓ "; color: var(--ok); font-weight: 700; }
@@ -260,6 +270,13 @@
       <div class="bar"><div id="progBar"></div></div>
       <div class="sub muted" id="progSub"></div>
     </div>
+    <div class="later">
+      <div class="later-h"><b>Come back later</b><button class="btn small mark" id="markSelBtn">Highlight selection</button></div>
+      <p class="muted" id="laterHint">Select a citation in your document and click Highlight selection, or use Highlight on any problem below. It turns yellow in Word and stays on this list.</p>
+      <div id="laterList"></div>
+      <button class="linkbtn" id="laterClear" hidden>Remove all these highlights</button>
+      <div class="status" id="status4"></div>
+    </div>
     <div class="filters" id="issueFilters"></div>
     <div id="issueList"></div>
     <div id="fixedWrap" hidden>
@@ -268,7 +285,7 @@
     </div>
   </section>
 
-  <p class="note">Formats citations from what you enter, using rules written from general Bluebook knowledge, not the book itself. Check unusual sources against your copy of <i>The Bluebook</i>.</p>
+  <p class="note">Formats citations from what you enter, using rules compared with <i>The Bluebook</i>, 22nd edition. It doesn't cover every rule or source, so check unusual ones against your copy.</p>
 </main>
 
 <datalist id="reporters">
@@ -294,12 +311,12 @@
   <option>Cal.</option><option>Cal. Ct. App.</option><option>Del.</option><option>Del. Ch.</option>
 </datalist>
 <datalist id="databases">
-  <option>WL</option><option>U.S. Dist. LEXIS</option><option>U.S. App. LEXIS</option><option>U.S. LEXIS</option>
+  <option>WL</option><option>LX</option><option>BL</option><option>U.S. Dist. LEXIS</option><option>U.S. App. LEXIS</option><option>U.S. LEXIS</option>
   <option>Pa. Super. LEXIS</option><option>Pa. Commw. LEXIS</option>
 </datalist>
 <datalist id="codes">
   <option>U.S.C.</option><option>U.S.C.A.</option><option>U.S.C.S.</option>
-  <option>Pa. Cons. Stat.</option><option>Pa. Stat. Ann.</option><option>N.J. Stat. Ann.</option>
+  <option>Pa. Cons. Stat.</option><option>Pa. Stat. and Cons. Stat. Ann.</option><option>N.J. Stat. Ann.</option>
   <option>N.Y. Penal Law</option><option>Cal. Penal Code</option><option>Cal. Civ. Code</option><option>Del. Code Ann. tit.</option>
 </datalist>
 <datalist id="jurisdictions">

@@ -4,7 +4,7 @@
  * Two typeface modes:
  *   "court"  – Bluepages style for briefs, memos and court documents
  *   "review" – law review footnote style (large and small caps)
- * Written from general knowledge of the rules. Always check unusual citations against the book.
+ * Checked against The Bluebook, 22nd ed. (2025). Rule and table numbers in comments refer to it.
  */
 (function (root) {
   "use strict";
@@ -28,129 +28,115 @@
     "Wisconsin": "Wis.", "Wyoming": "Wyo.", "Puerto Rico": "P.R."
   };
 
-  // Words abbreviated in case names (citation sentences).
-  var CASE_WORDS = {
-    "academy": "Acad.", "administration": "Admin.", "administrative": "Admin.",
-    "administrator": "Adm'r", "administratrix": "Adm'x", "america": "Am.", "american": "Am.",
-    "and": "&", "associate": "Assoc.", "association": "Ass'n", "atlantic": "Atl.",
-    "authority": "Auth.", "automobile": "Auto.", "automotive": "Auto.", "avenue": "Ave.",
-    "board": "Bd.", "broadcast": "Broad.", "broadcasting": "Broad.", "brotherhood": "Bhd.",
-    "brothers": "Bros.", "building": "Bldg.", "business": "Bus.", "casualty": "Cas.",
-    "center": "Ctr.", "centre": "Ctr.", "central": "Cent.", "chemical": "Chem.",
-    "coalition": "Coal.", "college": "Coll.", "commission": "Comm'n", "commissioner": "Comm'r",
-    "committee": "Comm.", "communication": "Commc'n", "communications": "Commc'ns",
-    "community": "Cmty.", "company": "Co.", "companies": "Cos.", "compensation": "Comp.",
-    "condominium": "Condo.", "congress": "Cong.", "congressional": "Cong.",
-    "consolidated": "Consol.", "construction": "Constr.", "continental": "Cont'l",
-    "cooperative": "Coop.", "corporation": "Corp.", "correction": "Corr.", "corrections": "Corr.",
-    "correctional": "Corr.", "defense": "Def.", "department": "Dep't", "detention": "Det.",
-    "development": "Dev.", "director": "Dir.", "discount": "Disc.", "distributor": "Distrib.",
-    "distributing": "Distrib.", "district": "Dist.", "division": "Div.", "east": "E.",
-    "eastern": "E.", "economic": "Econ.", "economics": "Econ.", "economical": "Econ.",
-    "education": "Educ.", "educational": "Educ.", "electric": "Elec.", "electrical": "Elec.",
-    "electricity": "Elec.", "electronic": "Elec.", "engineer": "Eng'r", "engineering": "Eng'g",
-    "enterprise": "Enter.", "entertainment": "Ent.", "environment": "Env't",
-    "environmental": "Env't", "equality": "Equal.", "equipment": "Equip.", "examiner": "Exam'r",
-    "exchange": "Exch.", "executive": "Exec.", "executor": "Ex'r", "executrix": "Ex'x",
-    "export": "Exp.", "exportation": "Exp.", "exporter": "Exp.", "federal": "Fed.",
-    "federation": "Fed'n", "fidelity": "Fid.", "finance": "Fin.", "financial": "Fin.",
-    "financing": "Fin.", "foundation": "Found.", "general": "Gen.", "government": "Gov't",
-    "guaranty": "Guar.", "hospital": "Hosp.", "housing": "Hous.", "human": "Hum.", "import": "Imp.",
-    "importation": "Imp.", "importer": "Imp.", "incorporated": "Inc.", "indemnity": "Indem.",
-    "independent": "Indep.", "industry": "Indus.", "industries": "Indus.",
-    "industrial": "Indus.", "information": "Info.", "institute": "Inst.",
-    "institution": "Inst.", "insurance": "Ins.", "international": "Int'l",
-    "investment": "Inv.", "labor": "Lab.", "laboratory": "Lab.", "laboratories": "Labs.", "liability": "Liab.",
-    "limited": "Ltd.", "litigation": "Litig.", "machine": "Mach.", "machinery": "Mach.",
-    "maintenance": "Maint.", "management": "Mgmt.", "manufacturer": "Mfr.",
-    "manufacturing": "Mfg.", "maritime": "Mar.", "market": "Mkt.", "marketing": "Mktg.",
-    "mechanic": "Mech.", "mechanical": "Mech.", "medical": "Med.", "memorial": "Mem'l",
-    "merchant": "Merch.", "merchandise": "Merch.", "merchandising": "Merch.",
-    "metropolitan": "Metro.", "mortgage": "Mortg.", "municipal": "Mun.", "mutual": "Mut.",
-    "national": "Nat'l", "north": "N.", "northern": "N.", "northeast": "Ne.",
-    "northeastern": "Ne.", "northwest": "Nw.", "northwestern": "Nw.", "number": "No.",
-    "organization": "Org.", "pacific": "Pac.", "partnership": "P'ship", "personal": "Pers.",
-    "personnel": "Pers.", "pharmaceutical": "Pharm.", "pharmaceuticals": "Pharms.",
-    "preservation": "Pres.", "probation": "Prob.", "product": "Prod.", "production": "Prod.",
-    "products": "Prods.", "professional": "Pro.", "property": "Prop.", "protection": "Prot.",
-    "public": "Pub.", "publication": "Publ'n", "publishing": "Publ'g", "railroad": "R.R.",
-    "railway": "Ry.", "refining": "Ref.", "regional": "Reg'l", "relation": "Rel.", "relations": "Rels.", "rehabilitation": "Rehab.",
-    "reproduction": "Reprod.", "reproductive": "Reprod.", "resource": "Res.",
-    "resources": "Res.", "restaurant": "Rest.", "retirement": "Ret.", "road": "Rd.",
-    "savings": "Sav.", "school": "Sch.", "schools": "Schs.", "science": "Sci.",
-    "secretary": "Sec'y", "security": "Sec.", "securities": "Sec.", "service": "Serv.",
-    "services": "Servs.", "shareholder": "S'holder", "social": "Soc.", "society": "Soc'y",
-    "south": "S.", "southern": "S.", "southeast": "Se.", "southeastern": "Se.",
-    "southwest": "Sw.", "southwestern": "Sw.", "steamship": "S.S.", "steamships": "S.S.",
-    "street": "St.", "subcommittee": "Subcomm.", "surety": "Sur.", "system": "Sys.",
-    "systems": "Sys.", "technology": "Tech.", "technologies": "Techs.",
-    "telecommunication": "Telecomm.", "telecommunications": "Telecomms.", "telephone": "Tel.",
-    "telegraph": "Tel.", "temporary": "Temp.", "township": "Twp.",
-    "transcontinental": "Transcon.", "transport": "Transp.", "transportation": "Transp.",
-    "trustee": "Tr.", "turnpike": "Tpk.", "uniform": "Unif.", "university": "Univ.",
-    "utility": "Util.", "utilities": "Utils.", "village": "Vill.", "west": "W.", "western": "W."
-  };
+  // Table T6: words abbreviated in case names, institutional authors and periodical titles.
+  var CASE_WORDS = {};
+  ("academic,academy=Acad.;accountant,accounting,accountancy=Acct.;administrative,administration=Admin.;administrator=Adm'r;" +
+   "administratrix=Adm'x;advertising=Advert.;advocate,advocacy=Advoc.;affair=Aff.;africa,african=Afr.;agriculture,agricultural=Agric.;" +
+   "alliance=All.;alternative=Alt.;amendment=Amend.;america,american=Am.;ancestry=Anc.;and=&;annual=Ann.;appellate=App.;" +
+   "arbitration,arbitrator=Arb.;associate=Assoc.;association=Ass'n;atlantic=Atl.;attorney=Att'y;authority=Auth.;automobile,automotive=Auto.;" +
+   "avenue=Ave.;bankruptcy=Bankr.;behavior,behavioral=Behav.;board=Bd.;british=Brit.;broadcast,broadcaster,broadcasting=Broad.;" +
+   "brothers=Bros.;brotherhood=Bhd.;building=Bldg.;bulletin=Bull.;business,businesses=Bus.;capital=Cap.;casualty,casualties=Cas.;" +
+   "catholic=Cath.;center,centre=Ctr.;central=Cent.;chemical=Chem.;children=Child.;chronicle=Chron.;circuit=Cir.;civil=Civ.;" +
+   "coalition=Coal.;college=Coll.;commentary=Comment.;commerce,commercial=Com.;commission=Comm'n;commissioner=Comm'r;committee=Comm.;" +
+   "communication=Commc'n;community=Cmty.;company=Co.;comparative=Compar.;compensation=Comp.;computer=Comput.;condominium=Condo.;" +
+   "conference=Conf.;congress,congressional=Cong.;consolidated=Consol.;constitution,constitutional=Const.;construction=Constr.;" +
+   "contemporary=Contemp.;continental=Cont'l;contract=Cont.;conveyance,conveyancer=Conv.;cooperation,cooperative=Coop.;" +
+   "corporate,corporation=Corp.;correction,corrections,correctional=Corr.;cosmetic=Cosm.;counselor,counselors,counselor's=Couns.;" +
+   "county=Cnty.;court=Ct.;criminal=Crim.;defend,defender,defense=Def.;delinquent,delinquency=Delinq.;department=Dep't;detention=Det.;" +
+   "developer,development=Dev.;digest=Dig.;digital=Digit.;diplomacy=Dipl.;director=Dir.;discount=Disc.;dispute=Disp.;" +
+   "distributor,distributing,distribution=Distrib.;district=Dist.;division=Div.;docket=Dkt.;doctor=Dr.;east,eastern=E.;" +
+   "economic,economical,economics,economy=Econ.;editor,editorial=Ed.;education,educational=Educ.;electric,electrical,electricity,electronic=Elec.;" +
+   "employee,employer,employment=Emp.;enforcement=Enf't;engineer=Eng'r;engineering=Eng'g;english=Eng.;enterprise=Enter.;entertainment=Ent.;" +
+   "environment,environmental=Env't;equality=Equal.;equipment=Equip.;estate=Est.;europe,european=Eur.;examiner=Exam'r;exchange=Exch.;" +
+   "executive=Exec.;executor=Ex'r;executrix=Ex'x;exploration,exploratory=Expl.;export,exporter,exportation=Exp.;faculty=Fac.;family=Fam.;" +
+   "federal=Fed.;federation=Fed'n;fidelity=Fid.;finance,financial,financing=Fin.;fortnightly=Fort.;forum=F.;foundation=Found.;general=Gen.;" +
+   "global=Glob.;government=Gov't;group=Grp.;guaranty,guarantor=Guar.;hispanic=Hisp.;historical,history=Hist.;hospital,hospitality=Hosp.;" +
+   "housing=Hous.;human=Hum.;humanity=Human.;immigration=Immigr.;import,importer,importation=Imp.;incorporated=Inc.;indemnity=Indem.;" +
+   "independence,independent=Indep.;industry,industrial,industries=Indus.;inequality=Ineq.;information=Info.;injury=Inj.;" +
+   "institute,institution=Inst.;insurance=Ins.;intellectual=Intell.;intelligence=Intel.;interdisciplinary=Interdisc.;interest=Int.;" +
+   "international=Int'l;investment,investor=Inv.;journal,journals=J.;judicial=Jud.;juridical=Jurid.;jurisprudence=Juris.;justice=Just.;" +
+   "juvenile=Juv.;labor=Lab.;laboratory=Lab'y;law,laws=L.;lawyer=Law.;legislation,legislative=Legis.;liability=Liab.;library,librarian=Libr.;" +
+   "limited=Ltd.;litigation=Litig.;local=Loc.;machine,machinery=Mach.;magazine=Mag.;maintenance=Maint.;management=Mgmt.;manufacturer=Mfr.;" +
+   "manufacturing=Mfg.;maritime=Mar.;market=Mkt.;marketing=Mktg.;matrimonial=Matrim.;mechanic,mechanical=Mech.;medical,medicinal,medicine=Med.;" +
+   "memorial=Mem'l;merchant,merchandise,merchandising=Merch.;metropolitan=Metro.;military=Mil.;mineral=Min.;modern=Mod.;mortgage=Mortg.;" +
+   "municipal,municipality=Mun.;mutual=Mut.;national=Nat'l;nationality=Nat'y;natural=Nat.;negligence=Negl.;negotiation,negotiator=Negot.;" +
+   "newsletter=Newsl.;north,northern=N.;northeast,northeastern=Ne.;northwest,northwestern=Nw.;number=No.;office,official=Off.;opinion=Op.;" +
+   "order=Ord.;organization,organizing=Org.;pacific=Pac.;parish=Par.;partnership=P'ship;patent=Pat.;personal,personnel=Pers.;" +
+   "perspective=Persp.;pharmaceutic,pharmaceutical=Pharm.;philosophical,philosophy=Phil.;planning=Plan.;policy=Pol'y;political,politics=Pol.;" +
+   "practical,practice,practitioner=Prac.;preserve,preservation=Pres.;privacy,private=Priv.;probate,probation=Prob.;problems=Probs.;" +
+   "proceeding,procedure=Proc.;product,production=Prod.;profession,professional=Pro.;property=Prop.;protection=Prot.;" +
+   "psychological,psychologist,psychology=Psych.;public=Pub.;publication=Publ'n;publishing=Publ'g;quarterly=Q.;railroad=R.R.;railway=Ry.;" +
+   "record=Rec.;referee=Ref.;refining,refinement=Refin.;regional=Reg'l;register=Reg.;regulation,regulator,regulatory=Regul.;" +
+   "rehabilitation,rehabilitative=Rehab.;relation=Rel.;report,reporter=Rep.;reproduction,reproductive=Reprod.;research=Rsch.;" +
+   "reservation,reserve=Rsrv.;resolution=Resol.;resource,resources=Res.;responsibility=Resp.;restaurant=Rest.;retirement=Ret.;" +
+   "review,revista=Rev.;rights=Rts.;road=Rd.;savings=Sav.;school=Sch.;science,scientific=Sci.;scottish=Scot.;secretary=Sec'y;" +
+   "security,securities=Sec.;sentencing=Sent'g;service=Serv.;shareholder,stockholder=S'holder;social=Soc.;society=Soc'y;" +
+   "sociological,sociology=Socio.;solicitor=Solic.;solution=Sol.;south,southern=S.;southeast,southeastern=Se.;southwest,southwestern=Sw.;" +
+   "statistics,statistical=Stat.;steamship,steamships=S.S.;street=St.;studies=Stud.;subcommittee=Subcomm.;surety=Sur.;survey=Surv.;" +
+   "symposium=Symp.;system,systems=Sys.;taxation=Tax'n;teacher=Tchr.;technical,technique,technology,technological=Tech.;" +
+   "telecommunication=Telecomm.;telephone,telegraph=Tel.;temporary=Temp.;township=Twp.;transcontinental=Transcon.;transnational=Transnat'l;" +
+   "transport,transportation=Transp.;tribune=Trib.;trust,trustee=Tr.;turnpike=Tpk.;uniform=Unif.;university=Univ.;urban=Urb.;utility=Util.;" +
+   "village=Vill.;week=Wk.;weekly=Wkly.;west,western=W.;yearbook=Y.B.").split(";").forEach(function (e) {
+    var kv = e.split("="); kv[0].split(",").forEach(function (w) { CASE_WORDS[w] = kv[1]; });
+  });
+  // Multi-word entries in T6 ("United States" only when it's part of a longer name).
+  var T6_PHRASES = { "American Bar Association": "A.B.A.", "American Law Institute": "A.L.I.", "Artificial Intelligence": "A.I.",
+    "Civil Liberty": "C.L.", "Civil Liberties": "C.L.", "Civil Rights": "C.R.", "Supreme Court": "Sup. Ct.", "United States": "U.S.", "Year Book": "Y.B." };
 
-  // Words abbreviated in periodical (journal) names.
-  var JOURNAL_WORDS = {
-    "academy": "Acad.", "administration": "Admin.", "administrative": "Admin.",
-    "advocate": "Advoc.", "affairs": "Aff.", "african": "Afr.", "agricultural": "Agric.",
-    "agriculture": "Agric.", "america": "Am.", "american": "Am.", "annual": "Ann.",
-    "arbitration": "Arb.", "association": "Ass'n", "bankruptcy": "Bankr.",
-    "behavior": "Behav.", "behavioral": "Behav.", "board": "Bd.", "business": "Bus.",
-    "center": "Ctr.", "civil": "Civ.", "college": "Coll.", "commentary": "Comment.",
-    "commerce": "Com.", "commercial": "Com.", "communication": "Commc'n",
-    "communications": "Commc'ns", "comparative": "Compar.", "computer": "Comput.",
-    "conference": "Conf.", "constitution": "Const.", "constitutional": "Const.",
-    "contemporary": "Contemp.", "corporate": "Corp.", "corporation": "Corp.",
-    "criminal": "Crim.", "criminology": "Criminology", "development": "Dev.", "digest": "Dig.",
-    "dispute": "Disp.", "economic": "Econ.", "economics": "Econ.", "education": "Educ.",
-    "employment": "Emp.", "environment": "Env't", "environmental": "Env't",
-    "european": "Eur.", "family": "Fam.", "federal": "Fed.", "finance": "Fin.",
-    "financial": "Fin.", "forum": "F.", "foundation": "Found.", "government": "Gov't",
-    "history": "Hist.", "human": "Hum.", "immigration": "Immigr.", "industrial": "Indus.",
-    "information": "Info.", "institute": "Inst.", "intellectual": "Intell.",
-    "international": "Int'l", "journal": "J.", "judicial": "Jud.",
-    "jurisprudence": "Juris.", "justice": "Just.", "labor": "Lab.", "law": "L.",
-    "lawyer": "Law.", "legislation": "Legis.", "legislative": "Legis.",
-    "litigation": "Litig.", "management": "Mgmt.", "medical": "Med.", "medicine": "Med.",
-    "military": "Mil.", "national": "Nat'l", "natural": "Nat.", "policy": "Pol'y",
-    "political": "Pol.", "politics": "Pol.", "practice": "Prac.", "problems": "Probs.",
-    "procedure": "Proc.", "property": "Prop.", "public": "Pub.", "quarterly": "Q.",
-    "record": "Rec.", "regulation": "Regul.", "report": "Rep.", "reporter": "Rep.",
-    "research": "Rsch.", "review": "Rev.", "rights": "Rts.", "science": "Sci.",
-    "securities": "Sec.", "social": "Soc.", "society": "Soc'y", "state": "St.",
-    "studies": "Stud.", "survey": "Surv.", "taxation": "Tax'n", "technology": "Tech.",
-    "transnational": "Transnat'l", "university": "U.\u200b", "urban": "Urb."
-  };
+  // Table T10: U.S. cities, territories, and countries. Names that aren't abbreviated are left out.
+  var PLACES = {};
+  ("New York City=N.Y.C.;Austin=Aus.;Baltimore=Balt.;Boston=Bos.;Chicago=Chi.;Dallas=Dall.;Denver=Denv.;Fort Worth=Ft. Wor.;Houston=Hou.;" +
+   "Jacksonville=Jack.;Las Vegas=L.V.;Los Angeles=L.A.;Miami=Mia.;Nashville=Nash.;Philadelphia=Phila.;Phoenix=Phx.;San Antonio=S.A.;" +
+   "San Diego=S.D.;San Francisco=S.F.;San Jose=S.J.;American Samoa=Am. Sam.;Northern Mariana Islands=N. Mar. I.;Virgin Islands=V.I.;" +
+   "British Columbia=B.C.;Ontario=Ont.;Quebec=Que.;Alberta=Alta.;Manitoba=Man.;Saskatchewan=Sask.;Nova Scotia=N.S.;New Brunswick=N.B.;" +
+   "Toronto=Toro.;Montreal=Montr.;London=Lond.;England=Eng.;Scotland=Scot.;Northern Ireland=N. Ir.;New South Wales=N.S.W.;Queensland=Queensl.;" +
+   "Afghanistan=Afg.;Albania=Alb.;Algeria=Alg.;Argentina=Arg.;Armenia=Arm.;Australia=Austl.;Azerbaijan=Azer.;Bahamas=Bah.;Bahrain=Bahr.;" +
+   "Bangladesh=Bangl.;Barbados=Barb.;Belarus=Belr.;Belgium=Belg.;Bermuda=Berm.;Bolivia=Bol.;Botswana=Bots.;Brazil=Braz.;Bulgaria=Bulg.;" +
+   "Canada=Can.;Cayman Islands=Cayman Is.;Colombia=Colom.;Croatia=Croat.;Denmark=Den.;Dominican Republic=Dom. Rep.;El Salvador=El Sal.;" +
+   "Estonia=Est.;Ethiopia=Eth.;Finland=Fin.;France=Fr.;Germany=Ger.;Great Britain=Gr. Brit.;Guatemala=Guat.;Guyana=Guy.;Honduras=Hond.;" +
+   "Hong Kong=H.K.;Hungary=Hung.;Iceland=Ice.;Indonesia=Indon.;Ireland=Ir.;Israel=Isr.;Italy=It.;Jamaica=Jam.;Kazakhstan=Kaz.;" +
+   "North Korea=N. Kor.;South Korea=S. Kor.;Latvia=Lat.;Lebanon=Leb.;Liberia=Liber.;Lithuania=Lith.;Luxembourg=Lux.;Malaysia=Malay.;" +
+   "Mexico=Mex.;Mongolia=Mong.;Mozambique=Mozam.;Namibia=Namib.;Netherlands=Neth.;New Zealand=N.Z.;Nicaragua=Nicar.;North America=N. Am.;" +
+   "Norway=Nor.;Pakistan=Pak.;Palestine=Pal.;Panama=Pan.;Paraguay=Para.;Philippines=Phil.;Poland=Pol.;Portugal=Port.;Romania=Rom.;" +
+   "Russia=Russ.;Senegal=Sen.;Serbia=Serb.;Singapore=Sing.;Somalia=Som.;South Africa=S. Afr.;South America=S. Am.;Sweden=Swed.;" +
+   "Switzerland=Switz.;Tanzania=Tanz.;Thailand=Thai.;Tunisia=Tunis.;Ukraine=Ukr.;United Arab Emirates=U.A.E.;United Kingdom=U.K.;" +
+   "Uruguay=Uru.;Uzbekistan=Uzb.;Venezuela=Venez.;Vietnam=Viet.;Zambia=Zam.;Zimbabwe=Zim.").split(";").forEach(function (e) {
+    var kv = e.split("="); PLACES[kv[0]] = kv[1];
+  });
 
-  // Institution names in periodical titles (multi-word entries are matched first).
-  var INSTITUTIONS = {
-    "New York University": "N.Y.U.", "Boston University": "B.U.", "Boston College": "B.C.",
-    "Southern California": "S. Cal.", "George Washington": "Geo. Wash.",
-    "Washington and Lee": "Wash. & Lee", "Washington & Lee": "Wash. & Lee",
-    "William and Mary": "Wm. & Mary", "William & Mary": "Wm. & Mary",
-    "Catholic University": "Cath. U.", "Harvard": "Harv.", "Columbia": "Colum.",
-    "Stanford": "Stan.", "Georgetown": "Geo.", "Temple": "Temp.", "Chicago": "Chi.",
-    "Northwestern": "Nw.", "Vanderbilt": "Vand.", "Villanova": "Vill.", "Brooklyn": "Brook.",
-    "Houston": "Hous.", "Loyola": "Loy.", "Tulane": "Tul.", "Pittsburgh": "Pitt.",
-    "Dickinson": "Dick.", "Pepperdine": "Pepp.", "Fordham": "Fordham", "Hastings": "Hastings"
-  };
+  // Periodical titles use T6 with a few differences (T6 intro, T13).
+  var JOURNAL_WORDS = {};
+  Object.keys(CASE_WORDS).forEach(function (k) { JOURNAL_WORDS[k] = CASE_WORDS[k]; });
+  JOURNAL_WORDS.university = "U.\u200b"; JOURNAL_WORDS.state = "St.";
+
+  // Table T13: institution names in periodical titles (multi-word entries are matched first).
+  var INSTITUTIONS = {};
+  ("Air Force=A.F.;Albany=Alb.;American Intellectual Property Law Association=AIPLA;Boston College=B.C.;Boston University=B.U.;" +
+   "Brigham Young University=BYU;Brooklyn=Brook.;Buffalo=Buff.;Capital=Cap.;Chapman=Chap.;Cincinnati=Cin.;City University of New York=CUNY;" +
+   "Cleveland=Clev.;Columbia=Colum.;Cornell=Corn.;Cumberland=Cumb.;Detroit=Det.;Dickinson=Dick.;Duquesne=Duq.;" +
+   "Florida International University=FIU;George Mason=Geo. Mason;George Washington=Geo. Wash.;Georgetown=Geo.;Gonzaga=Gonz.;Harvard=Harv.;" +
+   "Howard=How.;John Marshall=J. Marshall;Loyola=Loy.;Marquette=Marq.;Memphis=Mem.;New England=New Eng.;New York University=N.Y.U.;" +
+   "Penn State Dickinson=Penn. St. Dick.;Penn State=Penn. St.;Pepperdine=Pepp.;Pittsburgh=Pitt.;Richmond=Rich.;Saint Louis=St. Louis;Southern Methodist University=SMU;" +
+   "Southern California=S. Cal.;Stanford=Stan.;Temple=Temp.;Thomas Jefferson=T. Jefferson;Thurgood Marshall=T. Marshall;Toledo=Tol.;" +
+   "Tulane=Tul.;University of California=U.C.;University of California, Los Angeles=UCLA;UCLA=UCLA;Vanderbilt=Vand.;Villanova=Vill.;" +
+   "Washington & Lee=Wash. & Lee;Washington and Lee=Wash. & Lee;William & Mary=Wm. & Mary;William and Mary=Wm. & Mary;" +
+   "William Mitchell=Wm. Mitchell").split(";").forEach(function (e) { var kv = e.split("="); INSTITUTIONS[kv[0]] = kv[1]; });
 
   var JOURNAL_DROP = { "a": 1, "at": 1, "in": 1, "of": 1, "the": 1 };
 
-  var MONTHS = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."];
+  var MONTHS = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "June", "July", "Aug.", "Sep.", "Oct.", "Nov.", "Dec."];
 
   // Reporters that already identify the U.S. Supreme Court.
   var SCOTUS_REPORTERS = ["U.S.", "S. Ct.", "L. Ed.", "L. Ed. 2d"];
 
-  var HISTORY_PHRASES = [
-    "aff'd in part, rev'd in part", "aff'd in part, vacated in part", "rev'd in part, vacated in part",
-    "aff'd in part", "rev'd in part", "vacated in part", "aff'd", "aff'g", "rev'd", "rev'g", "cert. denied",
-    "cert. granted", "cert. dismissed", "vacated", "vacating", "modified", "overruled by",
-    "abrogated by", "superseded by statute", "appeal dismissed", "reh'g denied",
-    "reh'g granted", "withdrawn", "remanded"
-  ];
+  // Table T8 and Rule 10.7: explanatory phrases, with the endings they can take.
+  var HIST_CORE = "(?:aff'd|aff'g|rev'd|rev'g|vacated|vacating|modified|modifying|withdrawn|remanded(?: to)?|enforced|enforcing|overruled by|" +
+    "abrogated by|superseded by statute|superseded by constitutional amendment|superseded by|invalidated by|amended by|depublished by|" +
+    "repealed by|petition for cert\\. (?:filed|denied|granted)|cert\\. dismissed as improvidently granted|cert\\. (?:denied|granted|dismissed)|" +
+    "appeal (?:denied|dismissed|docketed|filed)|reh'g (?:granted|denied)|perm\\. app\\. (?:denied|granted)|prob\\. juris\\. noted|" +
+    "mandamus denied|mandate held|nonacq\\.|acq\\. in result|acq\\.|as recognized in|dismissing appeal from|certifying questions? to)" +
+    "(?: in part| en banc| per curiam| mem\\.| sub nom\\.| on other grounds| on reh'g| by an equally divided court| summarily| as moot| per stipulation)*";
+  var HIST_PHRASE = "(?:and )?" + HIST_CORE + "(?:(?:,? and |, )" + HIST_CORE + ")*";
 
   // ---------- Small helpers ----------
 
@@ -217,7 +203,7 @@
       if (matched) continue;
       var w = words[i];
       var m = w.match(/^([A-Za-z']+)([,.;:]?)$/);
-      if (!m) { out.push(w); continue; }
+      if (!m || m[2] === ".") { out.push(w); continue; } // "Law." or "Co." is already abbreviated
       var core = m[1], trail = m[2] === "." ? "" : m[2];
       var lower = core.toLowerCase();
       if (opts.drop && opts.drop[lower] && i > 0) continue;
@@ -228,10 +214,18 @@
         if (k2) single = t2[k2];
       }
       if (single) { single.split(" ").forEach(function (t, j, arr) { out.push(j === arr.length - 1 ? t + trail : t); }); continue; }
+      if (lower === "law" && i === 0) { out.push(w); continue; } // T6: "Law" stays when it's the first word
       if (wordTable[lower]) { out.push(matchCase(wordTable[lower], core) + trail); continue; }
+      // Possessives: "Employees'" -> "Emps.'", "Employee's" -> "Emp.'s"
+      var poss = lower.match(/^(.+?)('s|s')$/);
+      if (poss && wordTable[poss[1]]) {
+        var pa = wordTable[poss[1]];
+        out.push(matchCase(poss[2] === "'s" ? pa + "'s" : /\.$/.test(pa) ? pa.slice(0, -1) + "s.'" : pa + "s'", core) + trail); continue;
+      }
       // Regular plural: "Associations" -> "Ass'ns", "Hospitals" -> "Hosps."
-      if (/s$/i.test(lower) && wordTable[lower.slice(0, -1)]) {
-        var a = wordTable[lower.slice(0, -1)];
+      var singular = wordTable[lower.slice(0, -1)] ? lower.slice(0, -1) : lower.replace(/ies$/, "y");
+      if (/s$/i.test(lower) && wordTable[singular]) {
+        var a = wordTable[singular];
         if (a !== "&") {
           a = /\.$/.test(a) ? a.slice(0, -1) + "s." : a + "s";
           out.push(matchCase(a, core) + trail); continue;
@@ -243,18 +237,50 @@
   }
 
   function abbreviateJournal(name) {
-    var tokens = abbreviateWords(name, [INSTITUTIONS, STATES], JOURNAL_WORDS, { drop: JOURNAL_DROP });
+    name = clean(name).replace(/:.*$/, "").replace(/,/g, "");
+    if (/^(the )?california law review$/i.test(name)) return "Calif. L. Rev."; // T13: this title only
+    var kept = name.split(" ").filter(function (w) { return !JOURNAL_DROP[w.toLowerCase()]; });
+    if (kept.length === 1) return kept[0]; // one-word titles aren't abbreviated
+    name = name.replace(/^the\s+/i, "");
+    var tokens = abbreviateWords(name, [INSTITUTIONS, STATES, PLACES, T6_PHRASES], JOURNAL_WORDS, { drop: JOURNAL_DROP });
     tokens = tokens.map(function (t) { return t.toLowerCase() === "and" ? "&" : t; });
     // "U." for University is an institution, so it is never closed up with "L." or "J."
     // (the zero-width marker stops joinTokens from treating it as a single capital).
     return joinTokens(tokens).replace(/\u200b/g, "");
   }
 
+  // "Cornell L. Rev." -> "Corn. L. Rev.": finishes a title that's only partly abbreviated, or abbreviated by an older edition.
+  function updateJournal(typed) {
+    var t = clean(typed);
+    if (!/\./.test(t)) return t;
+    if (/^Calif\. L\. Rev\./.test(t)) return t;
+    t = t.replace(/\bHous\. (?=L\.|J\.|Bus)/, "Hou. ");
+    [INSTITUTIONS, STATES, PLACES].forEach(function (tbl) {
+      Object.keys(tbl).sort(function (a, b) { return b.length - a.length; }).forEach(function (k) {
+        t = t.replace(new RegExp("(^|\\s)" + k.replace(/[.]/g, "\\.") + "(?=\\s|$)", "g"), function (all, sp) { return sp + tbl[k]; });
+      });
+    });
+    return t.split(" ").map(function (w, i) {
+      if (!/^[A-Z][a-z]+$/.test(w) || (i === 0 && w === "Law")) return w;
+      return JOURNAL_WORDS[w.toLowerCase()] ? JOURNAL_WORDS[w.toLowerCase()].replace(/\u200b/g, "") : w;
+    }).join(" ");
+  }
+
+  // Surnames that happen to be T6 words: "West v. Atkins", "Law v. Siegel".
+  var SURNAMES = /^(West|North|South|East|Law|Laws|Parish|Street|Justice|English|Merchant|Week|Weeks|Road|Judge|Human|Law|Cooper|Page)$/;
+  function isPlace(n) {
+    return !!(n === "United States" || STATES[n] || PLACES[n]) ||
+      /^(City|County|Town|Township|Village|Borough|Parish|District) (& County )?of (?!.*\b(Dep't|Department|Board|Bd\.|Authority|School|Police|Commission|Office)\b)[A-Z]/.test(n) ||
+      /^[A-Z][a-z]+( [A-Z][a-z]+){0,2} (County|Township|Village|Borough|Parish)$/.test(n);
+  }
+
   var BUSINESS_WORDS = /\b(Co\.|Cos\.|Corp\.|Ass'n|Bros\.|Ins\.|R\.R\.|Ry\.)/;
 
-  function abbreviateParty(name, court) {
+  function abbreviateParty(name, court, keepFirm) {
     var n = clean(name);
     if (!n) return "";
+    // A relator is its own party: "United States ex rel. Smith" keeps "United States" in full.
+    if (/ ex rel\. /.test(n)) return n.split(/ ex rel\. /).map(function (x) { return abbreviateParty(x, court, keepFirm); }).join(" ex rel. ");
     n = n.replace(/^the\s+/i, "");
     n = n.replace(/,?\s+et\s+al\.?$/i, "");
     n = n.replace(/,?\s+d\/b\/a\s+.*$/i, "");
@@ -268,20 +294,32 @@
       return place;
     }
     // A party that is only a state name stays spelled out.
-    if (STATES[n]) return n;
-    var tokens = abbreviateWords(n, [STATES], CASE_WORDS, {});
-    var out = tokens.join(" ").replace(/\s+,/g, ",");
+    n = n.replace(/^(City|Town) and County of /, "$1 & County of ");
+    if (isPlace(n) || SURNAMES.test(n)) return n; // a place that's the whole name is spelled out (Rule 10.2.2)
+    var tokens = abbreviateWords(n, [STATES, PLACES, T6_PHRASES], CASE_WORDS, {});
+    var out = tokens.join(" ").replace(/\s+,/g, ",").replace(/\bCty\./g, "Cnty.");
     // Rule 10.2.1(h): drop "Inc."/"Ltd."/"L.L.C." when the name already shows it is a business.
     var stripped = out.replace(/,?\s+(Inc\.|Ltd\.|L\.L\.C\.|LLC|L\.P\.|N\.A\.)$/i, "");
     if (stripped !== out && BUSINESS_WORDS.test(stripped)) out = stripped;
+    // The book's own example is "Meritor Sav. Bank v. Vinson", without ", FSB".
+    if (!keepFirm) out = out.replace(/(\bBank\b.*?),?\s+(N\.A\.|F\.S\.B\.|FSB)$/, "$1");
     return out;
   }
 
   function caseName(d) {
-    var p1 = d.abbreviate === false ? clean(d.party1) : abbreviateParty(d.party1, d.court);
-    var p2 = d.abbreviate === false ? clean(d.party2) : abbreviateParty(d.party2, d.court);
+    var p1 = d.abbreviate === false ? clean(d.party1) : abbreviateParty(d.party1, d.court, d.keepFirm);
+    var p2 = d.abbreviate === false ? clean(d.party2) : abbreviateParty(d.party2, d.court, d.keepFirm);
     if (!p2) return p1;
     return p1 + " v. " + p2;
+  }
+
+  // Case names are italic in court documents. In law review footnotes they're roman,
+  // but procedural phrases are always italic (Rules 2.1(a), 10.2.1(b)).
+  function nameSegs(name, mode) {
+    if (mode !== "review") return [seg(name, "i")];
+    return name.split(/(\bIn re\b|\bEx parte\b|\bex rel\.)/).filter(Boolean).map(function (t) {
+      return seg(t, /^(In re|Ex parte|ex rel\.)$/.test(t) ? "i" : null);
+    });
   }
 
   function formatDate(iso) {
@@ -290,13 +328,34 @@
     return MONTHS[parseInt(m[2], 10) - 1] + " " + parseInt(m[3], 10) + ", " + m[1];
   }
 
-  function courtNeeded(reporter, court) {
+  // The part of the court's name the reporter doesn't already show (Rule 10.4).
+  function courtText(reporter, court) {
     reporter = clean(reporter); court = clean(court);
-    if (!court) return false;
-    if (SCOTUS_REPORTERS.indexOf(reporter) >= 0) return false;
+    if (!court || SCOTUS_REPORTERS.indexOf(reporter) >= 0 || SCOTUS_REPORTERS.indexOf(fixReporter(reporter)) >= 0) return "";
     var base = reporter.replace(/\s?\d+(st|d|th)$/, "");
-    var c = court.replace(/\s?Ct\.$/, "");
-    return base !== c;
+    if (base === court || base === court.replace(/\s?Ct\.$/, "")) return "";
+    var st = Object.keys(STATES).map(function (k) { return STATES[k]; }).filter(function (a) {
+      return (base + " ").indexOf(a + " ") === 0 || (a === "N.Y." && /^N\.Y\.S\./.test(base));
+    })[0];
+    if (!st || court.indexOf(st + " ") !== 0) return court;
+    var left = court.slice(st.length + 1);
+    if (/\bApp\.$/.test(base) && /^(Ct\. App\.|App\. Ct\.)/.test(left)) return "";
+    if (/\bSuper\.$/.test(base)) left = left.replace(/^Super\. Ct\.\s*/, "");
+    return left;
+  }
+  function courtNeeded(reporter, court) { return !!courtText(reporter, court); }
+
+  // U.S. Reports through volume 90 also name the early reporter: 5 U.S. (1 Cranch) 137 (Rule 10.3.2, T1.1).
+  function nominative(volume) {
+    var v = parseInt(volume, 10);
+    var t = [[1, 4, "Dall."], [5, 13, "Cranch"], [14, 25, "Wheat."], [26, 41, "Pet."], [42, 65, "How."], [66, 67, "Black"], [68, 90, "Wall."]]
+      .filter(function (x) { return v >= x[0] && v <= x[1]; })[0];
+    return t ? "(" + (v - t[0] + 1) + " " + t[2] + ")" : "";
+  }
+  function reporterText(d) {
+    var r = clean(d.reporter);
+    var early = r === "U.S." ? nominative(d.volume) : clean(d.nominative);
+    return r + (early ? " " + early : "");
   }
 
   function authorList(authors) {
@@ -304,9 +363,11 @@
     if (list.length === 0) return "";
     if (list.length === 1) return list[0];
     if (list.length === 2) return list[0] + " & " + list[1];
+    if (list.length === 3) return list[0] + ", " + list[1] + " & " + list[2]; // Rule 15.1(a)
     return list[0] + " et al.";
   }
   function authorShort(authors) {
+    if (/\set al\.?$/.test(clean(authors))) return authorShort(clean(authors).replace(/,?\s+et al\.?$/, "")).split(" & ")[0] + " et al.";
     var list = clean(authors).split(/\s*;\s*|\s*\n\s*/).map(clean).filter(Boolean);
     var last = function (n) {
       var parts = n.replace(/,?\s+(Jr\.|Sr\.|II|III|IV)$/i, "").split(" ");
@@ -315,35 +376,57 @@
     if (list.length === 0) return "";
     if (list.length === 1) return last(list[0]);
     if (list.length === 2) return last(list[0]) + " & " + last(list[1]);
+    if (list.length === 3) return last(list[0]) + ", " + last(list[1]) + " & " + last(list[2]);
     return last(list[0]) + " et al.";
   }
 
   function sectionMark(sec) {
-    sec = clean(sec).replace(/^§+\s*/, "").replace(/\s+to\s+/g, "–");
+    sec = clean(sec).replace(/^§+\s*/, "");
+    // "to" is clearer than a dash when the section numbers have hyphens or letters: §§ 2000e to 2000e-17 (Rule 3.3(b)).
+    if (!/[A-Za-z-].* to |-/.test(sec)) sec = sec.replace(/\s+to\s+/g, "–");
     // Several subsections of one section take one symbol: § 512(c), (i) (Rule 3.3(b)).
-    var parts = sec.split(/\s*[,–&]\s*/);
+    var parts = sec.split(/\s*[,–&]\s*|\s+to\s+/);
     var multi = parts.length > 1 && !parts.slice(1).every(function (x) { return /^\(/.test(x); });
     return (multi ? "§§ " : "§ ") + sec;
   }
 
-  function italicizeHistory(text) {
-    // Returns segments with history phrases in italics.
+  // Segments for prior and subsequent history. Phrases are italic and followed by a roman comma (Table T8),
+  // and the names of cases after them are set like any other case name.
+  function italicizeHistory(text, mode) {
     var t = clean(text);
     if (!t) return [];
     if (!/^,/.test(t)) t = ", " + t;
-    var segs = [], rest = t;
-    var re = new RegExp("(" + HISTORY_PHRASES.map(function (p) { return p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|") + ")", "i");
+    var segs = [], re = new RegExp("(^|[\\s])(" + HIST_PHRASE + "|and(?=,))(?=[\\s,]|$)", "i"), rest = t, m;
     while (rest) {
-      var m = rest.match(re);
+      var from = 0; m = null;
+      // skip matches inside parentheses, like "(citation modified)"
+      while ((m = rest.slice(from).match(re))) {
+        var head = rest.slice(0, from + m.index);
+        if ((head.match(/\(/g) || []).length <= (head.match(/\)/g) || []).length) break;
+        from += m.index + m[0].length;
+      }
       if (!m) { segs.push(seg(rest)); break; }
-      if (m.index > 0) segs.push(seg(rest.slice(0, m.index)));
-      segs.push(seg(m[0], "i"));
-      rest = rest.slice(m.index + m[0].length);
+      segs.push(seg(rest.slice(0, from + m.index) + m[1]));
+      segs.push(seg(m[2], "i"));
+      rest = rest.slice(from + m.index + m[0].length).replace(/^,?\s*/, "");
+      if (!rest) break;
+      segs.push(seg(", "));
+      var named = rest.match(/^((?:.+? v\. |In re |Ex parte ).+?)(?=,\s+(?:\d|No\.))/);
+      if (named) { nameSegs(named[1], mode).forEach(function (x) { segs.push(x); }); rest = rest.slice(named[0].length); }
     }
-    return segs;
+    return segs.filter(function (x) { return x.t; });
   }
 
-  function paren(text) { text = clean(text); return text ? " (" + text.replace(/^\(|\)$/g, "") + ")" : ""; }
+  function paren(text) { text = clean(text); return text ? " (" + (wrapped(text) ? text.slice(1, -1) : text) + ")" : ""; }
+  // Is the whole text inside one pair of parentheses? "(a (b))" yes; "quoting X (2007)" no.
+  function wrapped(t) {
+    if (t[0] !== "(") return false;
+    for (var i = 0, depth = 0; i < t.length; i++) {
+      if (t[i] === "(") depth++;
+      else if (t[i] === ")" && --depth === 0) return i === t.length - 1;
+    }
+    return false;
+  }
 
   // ---------- Full citations ----------
 
@@ -352,35 +435,39 @@
   builders["case"] = function (d, mode) {
     var name = caseName(d);
     var s = [];
-    // Court documents italicize case names; law review footnotes print them in roman.
-    s.push(seg(name, mode === "court" ? "i" : null));
-    var cite = ", " + [clean(d.volume), clean(d.reporter), clean(d.page)].filter(Boolean).join(" ");
+    s = nameSegs(name, mode);
+    var cite = ", " + [clean(d.volume), reporterText(d), clean(d.page)].filter(Boolean).join(" ");
     if (clean(d.pin)) cite += ", " + clean(d.pin);
     var inner = [];
-    if (courtNeeded(d.reporter, d.court)) inner.push(clean(d.court));
+    if (courtText(d.reporter, d.court)) inner.push(courtText(d.reporter, d.court));
     if (clean(d.year)) inner.push(clean(d.year));
     if (inner.length) cite += " (" + inner.join(" ") + ")";
     cite += paren(d.parenthetical);
     s.push(seg(cite));
-    italicizeHistory(d.history).forEach(function (x) { s.push(x); });
+    italicizeHistory(d.history, mode).forEach(function (x) { s.push(x); });
     return s;
   };
 
   // Cases available only on Westlaw or Lexis (Rule 10.8.1):
   // Name, No. docket, 2019 WL 1234567, at *3 (E.D. Pa. Jan. 5, 2019).
-  function starPin(p) { p = clean(p); return p ? (/^\*/.test(p) ? p : "*" + p.replace(/^at\s+/, "")) : ""; }
+  // Every separate page keeps its star, but not the end of a range: *3, *7 or *18-19 (Rule 3.2(a)).
+  function starPin(p) {
+    p = clean(p).replace(/^at\s+/, "");
+    if (!p) return "";
+    return p.split(/\s*,\s*/).map(function (x) { return "*" + trimRanges(x.replace(/[*\s]/g, "")); }).join(", ");
+  }
   function normalizeDate(t) {
     t = clean(t);
     if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return formatDate(t);
     var full = { january: "Jan.", february: "Feb.", march: "Mar.", april: "Apr.", may: "May", june: "June",
-      july: "July", august: "Aug.", september: "Sept.", sept: "Sept.", sep: "Sept.", october: "Oct.",
+      july: "July", august: "Aug.", september: "Sep.", sept: "Sep.", sep: "Sep.", october: "Oct.",
       november: "Nov.", december: "Dec.", jan: "Jan.", feb: "Feb.", mar: "Mar.", apr: "Apr.", jun: "June",
       jul: "July", aug: "Aug.", oct: "Oct.", nov: "Nov.", dec: "Dec." };
     return t.replace(/^([A-Za-z]+)\.?(?=\s+\d)/, function (m, w) { return full[w.toLowerCase()] || m; });
   }
 
   builders.unreported = function (d, mode) {
-    var s = [seg(caseName(d), mode === "court" ? "i" : null)];
+    var s = nameSegs(caseName(d), mode);
     var t = "";
     var docket = clean(d.docket).replace(/^(No\.?|Civ(il)?\.?\s*(A(ction)?\.?)?\s*No\.?)\s*/i, "");
     if (docket) t += ", No. " + docket;
@@ -390,7 +477,7 @@
     if (inner) t += " (" + inner + ")";
     t += paren(d.parenthetical);
     s.push(seg(t));
-    italicizeHistory(d.history).forEach(function (x) { s.push(x); });
+    italicizeHistory(d.history, mode).forEach(function (x) { s.push(x); });
     return s;
   };
 
@@ -443,8 +530,9 @@
 
   builders.article = function (d, mode) {
     var s = [];
-    var a = authorList(d.authors);
+    var a = clean(d.authorsText) || authorList(d.authors);
     if (a) s.push(seg(a + ", "));
+    if (clean(d.designation)) s.push(seg(clean(d.designation) + ", ")); // "Comment," "Note," (Rule 16.7.1)
     s.push(seg(clean(d.title), "i"));
     s.push(seg(", " + [clean(d.volume)].filter(Boolean).join("") + (clean(d.volume) ? " " : "")));
     s.push(seg(clean(d.journalAbbr) || abbreviateJournal(d.journal), mode === "review" ? "sc" : null));
@@ -467,11 +555,12 @@
     }
     s.push(seg(clean(d.title), titleStyle));
     var tail = "";
-    if (clean(d.pin)) tail += " " + clean(d.pin);
+    // "..., 1914-1973, at 114": set the page off when the title ends in a number (Rule 15.3).
+    if (clean(d.pin)) tail += (/\d$/.test(clean(d.title)) && !/^§/.test(clean(d.pin)) ? ", at " : " ") + clean(d.pin);
     var inner = [];
     if (clean(d.editor)) {
       var eds = clean(d.editor).split(/\s*;\s*/).filter(Boolean);
-      var edText = (eds.length > 2 ? eds[0] + " et al." : eds.join(" & ")) + (eds.length > 1 ? " eds." : " ed.");
+      var edText = authorList(eds.join(";")) + (eds.length > 1 ? " eds." : " ed.");
       inner.push(edText);
     }
     var ed = clean(d.edition);
@@ -506,12 +595,20 @@
 
   // ---------- Short forms ----------
 
+  // Parties too common to identify a case by: governments, places, agencies (Rule 10.9(a)(i)).
+  function commonParty(n) {
+    return /^(United States|State|Commonwealth|People|Commissioner|Comm'r|Secretary|Sec'y)$/.test(n) || isPlace(n) ||
+      /^[A-Z]{2,6}$/.test(n) || /^U\.S\. |\b(Dep't|Comm'n)\b/.test(n);
+  }
   function caseShortName(d) {
     if (clean(d.shortName)) return clean(d.shortName);
-    var p1 = abbreviateParty(d.party1, d.court);
-    if (/^In re /i.test(p1)) return p1;
-    if (/^(United States|State|Commonwealth|People)$/.test(p1) && clean(d.party2)) return abbreviateParty(d.party2, d.court);
-    return p1.split(/,| (?:Co\.|Corp\.|Inc\.)/)[0];
+    var p1 = abbreviateParty(d.party1, d.court), p2 = abbreviateParty(d.party2, d.court);
+    if (/^(In re|Ex parte) /i.test(p1)) return p1;
+    var rel = function (p) { return p.replace(/^.* ex rel\. /, ""); };
+    p1 = rel(p1); p2 = rel(p2);
+    var pick = commonParty(p1) && p2 && !commonParty(p2) ? p2 : p1;
+    if (/^(United States|State|Commonwealth|People)$/.test(pick) && p2) pick = p2;
+    return pick.split(/,| (?:Co\.|Corp\.|Inc\.)/)[0];
   }
 
   function shortForm(type, d, mode, opts) {
@@ -525,7 +622,7 @@
     switch (type) {
       case "case": {
         var s = [seg(caseShortName(d), "i")];
-        s.push(seg(", " + clean(d.volume) + " " + clean(d.reporter) + (pin ? " at " + pin : " " + clean(d.page))));
+        s.push(seg(", " + clean(d.volume) + " " + reporterText(d) + (pin ? " at " + pin : " " + clean(d.page))));
         return s;
       }
       case "unreported": {
@@ -570,7 +667,7 @@
 
   // ---------- Assembly ----------
 
-  var SIGNALS = ["", "E.g.,", "Accord", "See", "See, e.g.,", "Cf.", "Compare", "See also", "See generally", "But see", "But cf.", "Contra", "But see, e.g.,"];
+  var SIGNALS = ["", "E.g.,", "Accord", "See", "See, e.g.,", "Cf.", "Compare", "See also", "See generally", "But see", "But cf.", "Contra", "But see, e.g.,", "Contrast"];
 
   function finish(segs, opts) {
     opts = opts || {};
@@ -578,8 +675,9 @@
     var signal = clean(opts.signal);
     if (signal) {
       if (segs.length && segs[0].t === "Id.") segs[0].t = "id.";
-      segs.unshift(seg(" "));
-      segs.unshift(seg(signal, "i"));
+      // The comma after "e.g." isn't italic (Rule 1.2(a)).
+      segs.unshift(seg(/,$/.test(signal) ? ", " : " "));
+      segs.unshift(seg(signal.replace(/,$/, ""), "i"));
     }
     if (opts.lowercase) {
       var f = segs[0];
@@ -612,8 +710,8 @@
 
   var REPORTER_TOKEN = "(?:[A-Z][A-Za-z.']*\\s?){1,5}?(?:\\d+(?:d|th|st|nd|rd))?";
   var MONTH_RE = "(?:Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sept?|Oct|Nov|Dec)[a-z]*\\.?";
-  var SIGNAL_RE = /^(?:see,?\s+e\.g\.,|see\s+also,?|see\s+generally,?|but\s+see,?|but\s+cf\.,?|see,?|cf\.,?|e\.g\.,|accord,?|contra,?|compare)\s+/i;
-  var BUSINESS_TAIL = /^(Inc\.|Co\.|Corp\.|L\.L\.C\.|LLC|Ltd\.|L\.P\.|LLP|N\.A\.|P\.C\.)/;
+  var SIGNAL_RE = /^(?:see,?\s+e\.g\.,|see\s+also,?|see\s+generally,?|but\s+see,?|but\s+cf\.,?|see,?|cf\.,?|e\.g\.,|accord,?|contra,?|compare|contrast)\s+/i;
+  var BUSINESS_TAIL = /^(Inc\.|Co\.|Corp\.|L\.L\.C\.|LLC|Ltd\.|L\.P\.|L?L?LP|LP|L\.L\.P\.|N\.A\.|P\.C\.|F\.?S\.?B\.?|PLLC|P\.A\.|S\.A\.|SA|PLC|plc|N\.V\.|A\.?G\.?|GmbH|Jr\.|Sr\.|III?)(?=[\s,.]|$)/;
 
   function normalizePaste(t) {
     return String(t || "")
@@ -650,8 +748,23 @@
     return { party1: trim(clean(parts[0] || "")), party2: trim(clean(parts.slice(1).join(" v. "))), docket: docket };
   }
 
-  // Pins lose stray spaces, except before a footnote reference: "930 n.9", "12 nn.3-4".
-  function normPin(p) { return String(p || "").replace(/\s+/g, "").replace(/(\d)(nn?\.)/, "$1 $2"); }
+  // Page ranges keep the last two digits and drop other repeated ones: 1065-69, 105-06 (Rule 3.2(a)).
+  function trimRanges(t) {
+    return String(t || "").replace(/(\*?)\b(\d{2,})(\s*[-–]\s*)\*?(\d+)\b/g, function (all, star, a, dash, b) {
+      if (b.length === a.length && +b > +a) {
+        var k = 0; while (a[k] === b[k]) k++;
+        if (k >= a.length - 2 && a.length > 2) b = b.slice(a.length - 2);
+      } else if (b.length === 1 && +(a.slice(-2, -1) + b) > +a.slice(-2)) b = a.slice(-2, -1) + b;
+      return star + a + dash + b;
+    });
+  }
+  // Pins lose stray spaces, except before a footnote reference: "930 n.9", "12 nn.3-4", "123 & n.90".
+  function normPin(p) {
+    return trimRanges(String(p || "").replace(/\s+/g, "").replace(/(\d)(nn?\.)/g, "$1 $2").replace(/(\d)&(nn?\.)/g, "$1 & $2").replace(/,/g, ", "));
+  }
+  var NOTE_PIN = "(?:\\s*(?:&\\s*)?nn?\\.\\s*\\d+(?:[-–]\\d+)?)?";
+  var MORE_PINS = "(?:,\\s*\\d+(?:\\s*[-–]\\s*\\d+)?" + NOTE_PIN + "(?!\\d)(?!\\s+[A-Z]))*";
+  var EARLY = "(?:\\s*(\\(\\d+\\s+[A-Z][a-z]+\\.?\\)))?"; // "(1 Cranch)"
 
   function parseCourtParen(inner) {
     inner = clean(inner);
@@ -664,6 +777,10 @@
     if (dm) { out.date = normalizeDate(dm[1] + " " + dm[2] + ", " + out.year); before = clean(before.slice(0, dm.index)); }
     // Lexis sometimes adds the state after a circuit: "3d Cir. Pa." -> "3d Cir."
     before = before.replace(/(Cir\.)\s+.+$/, "$1").replace(/,\s*$/, "");
+    var typed = before;
+    before = before.replace(/(\d*)2nd\b/g, "$12d").replace(/(\d*)3rd\b/g, "$13d").replace(/(\d(?:st|d|th)|D\.C\.|Fed\.)Cir\./, "$1 Cir.")
+      .replace(/\b([NSEWMC]\.D\.|D\.)(?=[A-Z][a-z])/, "$1 ");
+    if (before !== typed) out.fixed = true;
     // Westlaw's older court style: "C.A.3" -> "3d Cir."
     var ca = before.match(/^C\.A\.\s?(\d+)/);
     if (ca) before = ordinal(ca[1]) + " Cir.";
@@ -676,8 +793,8 @@
     var out = { pin: "", parallel: 0, paren: null, parenthetical: "", history: "" };
     var m;
     var pinRe = star
-      ? /^,?\s*(?:at\s*)?\*\s*(\d+(?:\s*[-–]\s*\*?\d+)?)/
-      : /^,\s*(?:at\s+)?\*?(\d+(?:\s*[-–]\s*\d+)?(?:\s*n\.\s*\d+)?)(?!\s+[A-Z])(?!\d)/;
+      ? /^,?\s*(?:at\s*)?\*\s*(\d+(?:\s*[-–]\s*\*?\d+)?(?:,\s*\*\d+(?:\s*[-–]\s*\*?\d+)?)*)/
+      : new RegExp("^,\\s*(?:at\\s+)?\\*?(\\d+(?:\\s*[-–]\\s*\\d+)?" + NOTE_PIN + "(?!\\s+[A-Z])(?!\\d)" + MORE_PINS + ")");
     if ((m = rest.match(pinRe))) { out.pin = normPin(m[1]); rest = rest.slice(m[0].length); }
     var parRe = new RegExp("^,\\s*\\d+\\s+" + REPORTER_TOKEN + "\\s+\\d+(?:,\\s*(?:at\\s*)?\\*?\\d+(?:[-–]\\*?\\d+)?(?!\\d)(?!\\s+[A-Z]))?");
     while ((m = rest.match(parRe))) { out.parallel++; rest = rest.slice(m[0].length); }
@@ -689,7 +806,7 @@
       out.parenthetical = clean(m[1]);
       rest = rest.slice(m[0].length);
     }
-    if ((m = rest.match(/^\s*,\s*((?:aff'd|rev'd|cert\.|vacated|overruled|abrogated|modified|reh'g|appeal)[^\n;]*)/i))) {
+    if ((m = rest.match(new RegExp("^\\s*,\\s*(" + HIST_CORE + "[^\\n;]*)", "i")))) {
       out.history = clean(m[1]).replace(/[.;]\s*$/, "");
       rest = rest.slice(m[0].length);
     }
@@ -717,11 +834,11 @@
   }
 
   function parseCase(text) {
-    var re = new RegExp("(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+(\\d{1,5}|_{2,})(?![\\d.])", "g");
+    var re = new RegExp("(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")" + EARLY + "\\s+(\\d{1,5}|_{2,})(?![\\d.])", "g");
     var m, found = null;
     while ((m = re.exec(text))) {
       var rep = clean(m[2]);
-      if (/LEXIS|WL$|^WL\b|U\.S\.C|C\.F\.R|Const|U\.N\.T\.S|U\.S\.T\.|T\.I\.A\.S|I\.L\.M|^Stat\.|Fed\. ?Reg|Cong\. ?Rec|L\.N\.T\.S/.test(rep)) continue;
+      if (/LEXIS|WL$|^WL\b|^(?:LX|BL)$|U\.S\.C|C\.F\.R|Const|U\.N\.T\.S|U\.S\.T\.|T\.I\.A\.S|I\.L\.M|^Stat\.|Fed\. ?Reg|Cong\. ?Rec|L\.N\.T\.S|L\. ?Rev|L\. ?J\.|L\. ?Q\.|Law Review|Law Journal/.test(rep)) continue;
       var name = nameBefore(text.slice(0, m.index));
       if (!name || /^\d/.test(name)) continue;
       found = { m: m, rep: rep, name: name };
@@ -741,7 +858,7 @@
       return who + ", " + title.replace(/\s/g, "") + ", ";
     });
     var data = { party1: p.party1, party2: p.party2, abbreviate: true, volume: found.m[1], reporter: reporter,
-      page: found.m[3], pin: tail.pin, court: tail.paren ? tail.paren.court : "", year: tail.paren ? tail.paren.year : "",
+      page: found.m[4], nominative: found.m[3] || "", typedReporter: found.rep, pin: tail.pin, court: tail.paren ? tail.paren.court : "", year: tail.paren ? tail.paren.year : "",
       parenthetical: tail.parenthetical, history: tail.history };
     var res = { type: "case", data: data, notes: [], missing: {}, rest: tail.rest };
     // lead: anything before the case name that isn't part of it (quotes, signals, prose)
@@ -749,19 +866,27 @@
     if (/;\s*\S/.test(text.slice(found.m.index + found.m[0].length))) res.notes.push("Read only the first citation. Paste the others one at a time.");
     if (tail.parallel) res.notes.push("Dropped " + (tail.parallel === 1 ? "a parallel citation" : tail.parallel + " parallel citations") + ": the Bluebook cites one reporter.");
     if (usNote) res.notes.push("Don't abbreviate \u201cUnited States\u201d when it's a party (Rule 10.2.2).");
+    if (reporter === "U.S." && squash(nominative(data.volume)) !== squash(data.nominative)) res.notes.push(nominative(data.volume)
+      ? "Early U.S. Reports also name the reporter's editor: " + data.volume + " U.S. " + nominative(data.volume) + " (Rule 10.3.2)."
+      : "Leave out the early reporter: U.S. Reports after volume 90 don't take one (Rule 10.3.2).");
+    if (data.history && squash(toPlain(italicizeHistory(data.history))).replace(/^, /, "") !== squash(data.history)) res.notes.push("Phrases like \u201coverruled by,\u201d take a comma (Table T8).");
     if (judgeNote) res.notes.push("Put a comma between the judge's name and title: (" + tail.parenthetical + ").");
     if (reporter !== found.rep) res.notes.push(/\./.test(found.rep) ? "Fixed the reporter spacing: " + reporter + "." : "The reporter abbreviation needs periods: " + reporter + (/\.$/.test(reporter) ? "" : "."));
+    if (tail.paren && tail.paren.fixed) res.notes.push("The court should read \u201c" + data.court + "\u201d (Table T1).");
     if (data.court && !courtNeeded(reporter, data.court)) res.notes.push("Leave the court out of the parenthetical when the reporter already shows it (Rule 10.4).");
+    else if (data.court && courtText(reporter, data.court) !== data.court) res.notes.push("The reporter already shows the state, so the parenthetical needs only \u201c" + courtText(reporter, data.court) + "\u201d (Rule 10.4(b)).");
     var needsCourt = !SCOTUS_LIKE.test(reporter) && !STATE_REPORTER.test(reporter);
     if (needsCourt && !data.court) res.missing.court = courtQuestion(reporter);
-    if (!data.year) res.missing.year = "Year of decision?";
+    // "(M.D.N.C.), rev'd, 208 F.2d 716 (4th Cir. 1953)": one year covers both (Rule 10.5(d)).
+    if (/^Eng\. Rep\./.test(reporter)) delete res.missing.court;
+    if (!data.year && !/\d{4}\)/.test(data.history)) res.missing.year = "Year of decision?";
     if (!data.pin) res.missing.pin = "Add the page you're citing, if you're citing a specific point.";
     if (/^_+$/.test(data.page)) res.missing.page = "First page isn't assigned yet. Keep the blank or add it when it's published.";
     return res;
   }
 
   function parseUnreported(text) {
-    var re = /(\d{4})\s+(WL|U\.S\.\s*Dist\.\s*LEXIS|U\.S\.\s*App\.\s*LEXIS|U\.S\.\s*LEXIS|[A-Z][A-Za-z.]*(?:\s+[A-Z][A-Za-z.]*){0,3}\s+LEXIS)\s+(\d+)/;
+    var re = /(\d{4})\s+(WL|LX|BL|U\.S\.\s*Dist\.\s*LEXIS|U\.S\.\s*App\.\s*LEXIS|U\.S\.\s*LEXIS|[A-Z][A-Za-z.]*(?:\s+[A-Z][A-Za-z.]*){0,3}\s+LEXIS)\s+(\d+)/;
     var m = text.match(re);
     if (!m) return null;
     var name = nameBefore(text.slice(0, m.index));
@@ -769,7 +894,7 @@
     var tail = parseTail(text.slice(m.index + m[0].length), true);
     var db = clean(m[2]).replace(/U\.S\.\s*Dist\.\s*LEXIS/, "U.S. Dist. LEXIS").replace(/U\.S\.\s*App\.\s*LEXIS/, "U.S. App. LEXIS");
     var data = { party1: p.party1, party2: p.party2, abbreviate: true, docket: p.docket, dbYear: m[1], database: db,
-      dbNumber: m[3], pin: tail.pin ? "*" + tail.pin.replace(/^\*/, "") : "", court: tail.paren ? tail.paren.court : "",
+      dbNumber: m[3], pin: starPin(tail.pin), court: tail.paren ? tail.paren.court : "",
       date: tail.paren ? (tail.paren.date || tail.paren.year) : "", parenthetical: tail.parenthetical, history: tail.history };
     var res = { type: "unreported", data: data, notes: [], missing: {}, rest: tail.rest };
     res.lead = clean(text.slice(0, m.index).replace(/[\s,]+$/, "")) === name ? "" : "?";
@@ -797,7 +922,7 @@
   }
 
   function parseRegulation(text) {
-    var m = text.match(/(\d+)\s*C\.?\s?F\.?\s?R\.?\s*(?:§+|pt\.|part)?\s*(\d+(?:\.\d+)*)(?:[^()\n]*\((\d{4})\))?/);
+    var m = text.match(/(\d+)\s*C\.?\s?F\.?\s?R\.?\s*(?:§+|pt\.|part)?\s*(\d+(?:\.\d+[a-z]*(?:-\d+[a-z]*)*)*(?:\([^)\s]{1,3}\))*)(?:[^()\n]*\((\d{4})\))?/);
     if (!m) return null;
     var res = { type: "regulation", data: { title: m[1], code: "C.F.R.", section: m[2], year: m[3] || "" }, notes: [], missing: {},
       lead: text.slice(0, m.index), rest: text.slice(m.index + m[0].length) };
@@ -814,7 +939,7 @@
   function parseStatute(text) {
     var m, res;
     // Section number, keeping subsections like 2000e-2(a)(1) but not a following "(West 2023)".
-    var SEC = "\\s*(§§?)\\s*([^\\s(,;]+(?:\\([^)\\s]*\\))*(?:,\\s*\\([^)\\s]*\\)(?:\\([^)\\s]*\\))*)*(?:\\s*(?:to|–)\\s*[^\\s(,;]+(?:\\([^)\\s]*\\))*)?(?:\\s+et\\s+seq\\.)?)";
+    var SEC = "\\s*(§§?)\\s*([^\\s(,;]+(?:\\([^)\\s]*\\))*(?:,\\s*\\([^)\\s]*\\)(?:\\([^)\\s]*\\))*)*(?:\\s*(?:to|–)\\s*[^\\s(,;]+(?:\\([^)\\s]*\\))*)?(?:,\\s*\\d[\\w.\\-–]*(?:\\([^)\\s]*\\))*(?=[,;.]|\\s*\\(|\\s*$))*(?:\\s+et\\s+seq\\.)?)";
     var yearAfter = function (rest) { var y = rest.match(/^\s*\(([^)]*?)(\d{4})?\)/); return y ? { pub: clean(y[1]), year: y[2] || "", len: y[0].length } : null; };
     var place = function (r, m, after) {
       r.lead = text.slice(0, m.index);
@@ -827,23 +952,26 @@
       var orig = m[2].replace(/\s/g, "");
       res = { type: "statute", data: { title: m[1], code: "U.S.C.", section: m[4], publisher: "", year: "" }, notes: [], missing: {} };
       if (!/^U\.?S\.?C\.?$/i.test(orig)) res.notes.push("Changed " + orig + " (an annotated code) to U.S.C., the official code the Bluebook prefers. Change the Code field back if you need the annotated version.");
-      return place(res, m, yearAfter(text.slice(m.index + m[0].length)));
+      var fa = yearAfter(text.slice(m.index + m[0].length));
+      // For the checker: the annotated codes and a year are allowed (Rule 12.3).
+      res.typed = { code: /A\.?$/i.test(orig) ? "U.S.C.A." : /S\.?$/i.test(orig) ? "U.S.C.S." : "U.S.C.", publisher: fa ? fa.pub : "", year: fa ? fa.year : "" };
+      return place(res, m, fa);
     }
     // Pennsylvania consolidated statutes: "18 Pa.C.S.A. § 3502", "18 Pa.C.S. § 3502"
     m = text.match(new RegExp("(\\d+)\\s+Pa\\.?\\s?C\\.?\\s?S\\.?\\s?(A\\.?)?" + SEC, "i"));
     if (m) {
       var ann = !!m[2];
       var after = yearAfter(text.slice(m.index + m[0].length));
-      res = { type: "statute", data: { title: m[1], code: ann ? "Pa. Cons. Stat. Ann." : "Pa. Cons. Stat.", section: m[4],
+      res = { type: "statute", data: { title: m[1], code: ann ? "Pa. Stat. and Cons. Stat. Ann." : "Pa. Cons. Stat.", section: m[4],
         publisher: ann ? "West" : "", year: after ? after.year : "" }, notes: ["Rewrote the Pennsylvania code abbreviation for the Bluebook."], missing: {} };
-      if (ann && !res.data.year) res.missing.year = "Year of the code volume or supplement?";
+      if (!res.data.year) res.missing.year = "Year of the code volume or supplement?";
       return place(res, m, after);
     }
     // Pennsylvania unconsolidated statutes (Purdon's): "43 P.S. § 951"
     m = text.match(new RegExp("(\\d+)\\s+P\\.\\s?S\\." + SEC));
     if (m) {
-      res = { type: "statute", data: { title: m[1], code: "Pa. Stat. Ann.", section: m[3], publisher: "West", year: "" },
-        notes: ["Rewrote Purdon's \"P.S.\" as Pa. Stat. Ann."], missing: { year: "Year of the code volume or supplement?" } };
+      res = { type: "statute", data: { title: m[1], code: "Pa. Stat. and Cons. Stat. Ann.", section: m[3], publisher: "West", year: "" },
+        notes: ["Rewrote Purdon's \"P.S.\" as Pa. Stat. and Cons. Stat. Ann. (Table T1.3)."], missing: { year: "Year of the code volume or supplement?" } };
       return place(res, m, yearAfter(text.slice(m.index + m[0].length)));
     }
     // Anything else with a section sign: keep the code name as given.
@@ -853,6 +981,10 @@
       res = { type: "statute", data: { title: m[1] || "", code: clean(m[2]), section: m[4],
         publisher: after2 && after2.pub ? after2.pub : "", year: after2 ? after2.year : "" },
         notes: ["Check the code name against Bluebook Table T1 for this state."], missing: {} };
+      var code0 = clean(m[2]);
+      if (!res.data.year && !/\bR\.|\bRule/.test(code0) && Object.keys(STATES).some(function (k) { return (code0 + " ").indexOf(STATES[k] + " ") === 0; })) {
+        res.missing.year = "State codes need the year of the code volume you used (Rule 12.3.2).";
+      }
       place(res, m, after2);
       res.lead = res.lead.replace(/\s$/, "");
       return res;
@@ -860,18 +992,35 @@
     return null;
   }
 
+  var DESIGNATION = /^(?:Student )?(?:Note|Comment|Essay|Book Review|Book Note|Recent Case|Recent Development|Commentary|Response|Reply|Review Essay|Case Comment|Case Note|Symposium|Survey|Tribute|Lecture|Address|Editorial|Opinion|Annotation)$/;
+  function listAuthors(raw) {
+    return clean(raw).replace(/,\s+(Jr\.|Sr\.|II|III|IV)(?=,|\s|$)/g, " $1").split(/\s*;\s*|,\s+|\s+&\s+|\s+and\s+/).filter(Boolean).join("; ");
+  }
+  // Moves a second and third author, or "Comment," out of the title: "A B, C D & E F, Comment, Title".
+  function splitAuthors(first, title) {
+    var authors = first, m, designation = "";
+    if ((m = title.match(/^((?:[A-Z][\w.'\u2019-]*\s){1,3}[A-Z][\w.'\u2019-]*(?:, (?:Jr\.|III?))?\s+(?:&|and)\s+(?:[A-Z][\w.'\u2019-]*\s){1,3}[A-Z][\w.'\u2019-]*),\s+(.+)$/))) { authors += ", " + m[1]; title = m[2]; }
+    if ((m = title.match(/^([A-Z][A-Za-z ]+?),\s+(.+)$/)) && DESIGNATION.test(m[1])) { designation = m[1]; title = m[2]; }
+    if (DESIGNATION.test(authors)) { designation = authors; authors = ""; }
+    return { authors: listAuthors(authors), designation: designation, title: title };
+  }
+
   function parseArticle(text) {
     var line = text.split("\n").map(clean).filter(Boolean).pop() || "";
     line = line.replace(SIGNAL_RE, "").replace(/\.$/, "");
     var url = "", um = line.match(/,\s*(https?:\/\/\S+?)\.?$/);
     if (um) { url = um[1]; line = line.slice(0, um.index); }
-    var m = line.match(/^(.+?),\s+(.+),\s+(\d+)\s+(.+?)\s+(\d+)(?:,\s*(\d+(?:\s*[-–]\s*\d+)?(?:\s*nn?\.\s*\d+(?:[-–]\d+)?)?))?(?:\s*\((?:[^()]*?\s)?(\d{4})\))?(?:\s*\((.+)\))?/);
-    if (!m || / v\. /.test(m[1] + m[2])) return null;
+    var m = line.match(/^(.+?),\s+(.+),\s+(\d+)\s+(.+?)\s+(\d+)(?:,\s*(\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:&\s*)?nn?\.\s*\d+(?:[-–]\d+)?)?(?:,\s*\d+(?:\s*[-–]\s*\d+)?(?:\s*nn?\.\s*\d+)?)*))?(?:\s*\((?:[^()]*?\s)?(\d{4})\))?(?:\s*\((.+)\))?/);
+    if (!m || / v\. /.test(m[1])) return null;
+    if (/ v\. /.test(m[2]) && !/L\. ?Rev|L\. ?J\.|L\. ?Q\.|Law Review|Law Journal/.test(m[4])) return null;
     if (!/(L\.|Rev\.|J\.|Law|Review|Journal|Q\.)/.test(m[4])) return null;
-    var res = { type: "article", data: { authors: m[1].replace(/\s+&\s+/g, "; ").replace(/\s+and\s+/g, "; "), title: m[2],
-      volume: m[3], journal: m[4], journalAbbr: /\b(Law|Review|Journal)\b/.test(m[4]) ? abbreviateJournal(m[4]) : m[4],
+    var lead = splitAuthors(m[1], m[2]);
+    var spelled = /\b(Law|Review|Journal)\b/.test(m[4]);
+    var res = { type: "article", data: { authors: lead.authors, designation: lead.designation, title: lead.title,
+      volume: m[3], journal: m[4], journalAbbr: spelled ? abbreviateJournal(m[4]) : updateJournal(m[4]),
       page: m[5], pin: normPin(m[6]), year: m[7] || "", parenthetical: m[8] || "", url: url }, notes: [], missing: {} };
-    if (/\b(Law|Review|Journal)\b/.test(m[4])) res.notes.push("Abbreviated the journal name: " + res.data.journalAbbr + ".");
+    if (spelled) res.notes.push("Abbreviated the journal name: " + res.data.journalAbbr + ".");
+    else if (res.data.journalAbbr !== m[4]) res.notes.push("The journal's abbreviation is " + res.data.journalAbbr + " (Tables T6, T10 and T13).");
     if (/\set al\.?$/.test(m[1])) res.notes.push("Kept \"et al.\" from the paste. Add the other authors if you want them listed.");
     if (!res.data.pin) res.missing.pin = "Add the page you're citing, if you're citing a specific point.";
     if (!res.data.year) res.missing.year = "Year of publication?";
@@ -901,14 +1050,14 @@
   var SIGNAL_CANON = { "see": "See", "see also": "See also", "see, e.g.,": "See, e.g.,", "e.g.,": "E.g.,", "cf.": "Cf.",
     "but see": "But see", "but cf.": "But cf.", "see generally": "See generally", "accord": "Accord", "contra": "Contra",
     "but see, e.g.,": "But see, e.g.,", "see also, e.g.,": "See also, e.g.,", "cf., e.g.,": "Cf., e.g.," };
-  var PIECE_SIGNAL_RE = /^(see\s+also,?\s+e\.g\.,|but\s+see,?\s+e\.g\.,|see,?\s+e\.g\.,|cf\.,?\s+e\.g\.,|see\s+also,?|see\s+generally,?|but\s+see,?|but\s+cf\.,?|see,?|cf\.,?|e\.g\.,|accord,?|contra,?|compare)(?=\s)/i;
+  var PIECE_SIGNAL_RE = /^(see\s+also,?\s+e\.g\.,|but\s+see,?\s+e\.g\.,|see,?\s+e\.g\.,|cf\.,?\s+e\.g\.,|see\s+also,?|see\s+generally,?|but\s+see,?|but\s+cf\.,?|see,?|cf\.,?|e\.g\.,|accord,?|contra,?|compare|contrast)(?=\s)/i;
   var ABBR_LOWER = { "e.g": 1, "cf": 1, "id": 1, "al": 1, "ed": 1, "eds": 1, "cl": 1, "art": 1, "amend": 1, "pmbl": 1,
     "n": 1, "nn": 1, "ch": 1, "pt": 1, "tit": 1, "supp": 1, "cert": 1, "v": 1, "vs": 1, "no": 1, "nos": 1, "p": 1,
     "pp": 1, "para": 1, "paras": 1, "sec": 1, "secs": 1, "seq": 1, "viz": 1, "i.e": 1, "ex": 1, "rel": 1, "app": 1,
     "arts": 1, "cls": 1, "chs": 1, "pts": 1, "amends": 1, "subch": 1, "subsec": 1, "subsecs": 1, "ann": 1,
     "vol": 1, "vols": 1, "ser": 1, "approx": 1, "ibid": 1,
-    "dist": 1, "ct": 1, "cir": 1, "jan": 1, "feb": 1, "mar": 1, "apr": 1, "aug": 1, "sept": 1, "oct": 1, "nov": 1, "dec": 1 };
-  var PARTY_LOWER_OK = { "of": 1, "the": 1, "and": 1, "for": 1, "in": 1, "on": 1, "ex": 1, "rel.": 1, "re": 1, "de": 1,
+    "dist": 1, "ct": 1, "cir": 1, "jan": 1, "feb": 1, "mar": 1, "apr": 1, "aug": 1, "sept": 1, "sep": 1, "oct": 1, "nov": 1, "dec": 1 };
+  var PARTY_LOWER_OK = { parte: 1, "of": 1, "the": 1, "and": 1, "for": 1, "in": 1, "on": 1, "ex": 1, "rel.": 1, "re": 1, "de": 1,
     "du": 1, "la": 1, "le": 1, "van": 1, "von": 1, "der": 1, "den": 1, "et": 1, "al.": 1, "a": 1, "an": 1, "to": 1, "at": 1,
     "by": 1, "d/b/a": 1, "n/k/a": 1, "f/k/a": 1, "aka": 1, "v.": 1, "vs.": 1, "ex.": 1, "&": 1 };
 
@@ -918,6 +1067,27 @@
       .replace(/[‐‑]/g, "-");
   }
   function squash(t) { return clean(norm1(t)); }
+
+  // Capitalized abbreviations that can sit in the middle of a citation.
+  var ABBR_UPPER = {};
+  [CASE_WORDS, JOURNAL_WORDS, INSTITUTIONS, STATES, PLACES].forEach(function (table) {
+    Object.keys(table).forEach(function (k) {
+      (String(table[k]).match(/[A-Za-z']+(?=\.)/g) || []).forEach(function (w) { ABBR_UPPER[w.toLowerCase()] = 1; });
+    });
+  });
+  ("const stat cong sess comp laws cons proc evid crim civ bankr super supp rptr misc treas admin reg regs cir dist "
+    + "prof hon capt mrs messrs chas thos bros wheat dall wall corp comm atty att'y mass conn tenn wash okla minn miss "
+    + "mont ariz calif penn colum harv stan temp prob pract assoc assocs univ dept gov't nat'l int'l ass'n restat unif "
+    + "parl aff'd rev'd sched supps annot").split(" ").forEach(function (w) { ABBR_UPPER[w] = 1; });
+  var NEW_CITE_RE = /^["'(]?(?:See|But see|But cf\.|Cf\.|Accord|Contra|Compare|E\.g\.,|Id\.)\s/;
+
+  function endsSentence(token, before, rest) {
+    if (NEW_CITE_RE.test(rest)) return true;
+    // "U.S. Const. amend. IV. A stop..."
+    if (/^[IVXLC]+$/.test(token) && /\b(?:amends?|arts?|cls?)\.\s+$/i.test(before)) return /^["'A-Z]/.test(rest);
+    if (/\./.test(token) || ABBR_UPPER[token.toLowerCase()]) return false;
+    return token.length >= 4 || /^[A-Z]{3}$/.test(token);
+  }
 
   function splitSentences(t) {
     var out = [], start = 0, depth = 0;
@@ -931,6 +1101,8 @@
       if (j < t.length && !/\s/.test(t[j])) continue;
       var k = j; while (k < t.length && /\s/.test(t[k])) k++;
       if (k < t.length && !/[A-Z0-9§"'(]/.test(t[k])) continue;
+      if (c !== "." && /^(?:[A-Za-z.,]+ )?(?:[A-Z][\w.'-]*(?: |, )(?:& )?)+\S/.test(t.slice(start, i)) && /,/.test(t.slice(start, i))
+        && /^[^?!;]*?,\s+\d+\s+[A-Z][A-Za-z.' ]*(?:L\.|J\.|Rev\.|Q\.|Review|Journal)[A-Za-z.' ]*\s\d+/.test(t.slice(k)) && !/^[^,]* v\. /.test(t.slice(k))) continue;
       if (c === ".") {
         var b = i; while (b > 0 && /[A-Za-z'.]/.test(t[b - 1])) b--;
         var token = t.slice(b, i);
@@ -939,8 +1111,9 @@
         if (/[)\d*_]/.test(before)) boundary = true;
         else if (!token) boundary = true;
         else if (/^id$/i.test(token)) boundary = true;
+        else if (/^[IVXLC]+$/.test(token) && /\b(?:amends?|arts?|cls?)\.\s+$/i.test(t.slice(0, b))) boundary = true; // "amend. V. The"
         else if (ABBR_LOWER[token.toLowerCase().replace(/\.$/, "")]) boundary = false;
-        else if (/^[A-Z]/.test(token)) boundary = false;           // Co., Inc., Jones. : treat as abbreviation
+        else if (/^[A-Z]/.test(token)) boundary = endsSentence(token, t.slice(0, b), t.slice(k)); // "Inc." no, "Prohibition." yes
         else boundary = token.length >= 2;                          // ordinary word: "held." "supra."
         if (!boundary) continue;
       }
@@ -1053,15 +1226,65 @@
     return segs;
   }
 
+  // Italics inside an explanatory parenthetical ("quoting Bell Atl. Corp. v. Twombly, ...") are the
+  // writer's: copy them into the expected citation so they're neither flagged nor lost by Fix.
+  function keepParenStyles(expected, actual, styles) {
+    var chars = [];
+    expected.forEach(function (x) { for (var i = 0; i < x.t.length; i++) chars.push({ t: x.t[i], s: x.s }); });
+    var plain = norm1(toPlain(expected)), depth = 0, open = -1;
+    for (var i = 0; i < plain.length; i++) {
+      if (plain[i] === "(") { if (depth++ === 0) open = i; }
+      else if (plain[i] === ")" && depth > 0 && --depth === 0) {
+        var inner = plain.slice(open, i + 1);
+        var at = /\d{4}\)$/.test(inner) ? -1 : actual.lastIndexOf(inner);
+        if (at >= 0) for (var j = 0; j < inner.length; j++) {
+          var st = styles[at + j] || {};
+          if (!chars[open + j].s) chars[open + j].s = st.sc ? "sc" : st.i ? "i" : null;
+        }
+      }
+    }
+    var out = [];
+    chars.forEach(function (c) {
+      var last = out[out.length - 1];
+      if (last && last.s === c.s) last.t += c.t; else out.push({ t: c.t, s: c.s });
+    });
+    return out;
+  }
+
   function articleKey(title) { return clean(title).toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim(); }
 
   var NO_FULL_CITE = "No full citation of this case appears before this point. Cite a case in full the first time it's cited (Rule 10.9).";
   var JOURNAL_RE = /(L\.|Rev\.|J\.|Q\.)\s*$|L\. ?Rev|L\.J/;
 
-  function checkDocument(blocks, mode) {
+  // Court documents may close up reporter names, "S.Ct.", "F.Supp.2d" (Bluepages B6).
+  function closeReporters(t) {
+    return t.replace(new RegExp("(^|[^\\w.])(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")(?=\\s+(?:at\\s|\\d|_|\\())", "g"), function (all, a, vol, rep) {
+      return a + vol + " " + rep.replace(/\s/g, "");
+    });
+  }
+  function baseSection(x) { return clean(x).replace(/\(.*$/, "").replace(/[,;.\s].*$/, ""); }
+
+  function checkOnce(blocks, mode) {
     mode = mode || "court";
     var issues = [], checked = 0;
     var seenCases = [];         // { vr, names: [] }
+    // Five-footnote rule (10.9(a), 12.10(b), 14.6(c)): in law review footnotes a short form works only if the
+    // source is cited, in full or short form (Id. included), in the same footnote or one of the five before it.
+    var lastCited = {};         // source id, like "607 U.S." or "§ 1983" -> last footnote citing it, in any form
+    var lastAuth = null;        // id of the source cited last, which Id. refers to (null if unknown)
+    var seenSections = {};      // "1983" -> { type, data } of the statute or regulation last cited with that section
+    function cited(id, block) { lastAuth = id; if (id && block.footnote) lastCited[id] = block.footnote; }
+    function tooFar(id, block) {
+      return mode === "review" && !!block.footnote && !!lastCited[id] && block.footnote - lastCited[id] > 5;
+    }
+    function farMessage(what, id, rule) {
+      return "This " + what + " was last cited in footnote " + lastCited[id] + ". A short form works only if the same footnote or one of the five before it cites the " +
+        what + ", so give the full citation again (Rule " + rule + ").";
+    }
+    function caseByVr(vr, page) {
+      var hits = seenCases.filter(function (c) { return c.vr === vr && (page == null || String(c.page) === String(page)); });
+      return hits.filter(function (c) { return c.data; }).pop() || hits.pop() || null;
+    }
     var seenArticles = [];      // { key, author, footnote, vj }
     function findArticle(vol, journal) {
       var vj = vol + " " + squash(journal).replace(/\s/g, "");
@@ -1079,10 +1302,10 @@
       keyCount[base] = (keyCount[base] || 0) + 1;
       issues.push({
         kind: kind, key: base + "|" + keyCount[base],
-        scope: block.scope, para: block.para, footnote: block.footnote || null,
+        scope: block.scope, para: block.para, footnote: block.footnote || null, block: block,
         start: start, end: end, original: raw,
         originalSegs: segsFromActual(raw, block.styles.slice(start, end)),
-        suggested: extra.suggested || null, messages: extra.messages || []
+        suggested: extra.suggested || null, messages: (extra.messages || []).map(function (x) { return x.replace(/([A-Za-z])\.\.$/, "$1."); })
       });
     }
 
@@ -1102,26 +1325,54 @@
       while (restStart < p.end && /\s/.test(t[restStart])) restStart++;
       var rest = t.slice(restStart, p.end);
       var sigCanon = sig ? (k === 0 ? sig.canon : lowerFirst(sig.canon)) : "";
-      if (sig && /^compare$/i.test(sig.raw)) return false; // "Compare ... with ..." isn't checked
+      if (sig && /^(compare|contrast)$/i.test(sig.raw)) return false; // "Compare ... with ..." isn't checked
 
       var segsFor = function (body) {
         var segs = [];
         if (sigCanon) { segs.push(seg(sigCanon, "i")); segs.push(seg(" ")); }
         return finish(segs.concat(body), { period: false });
       };
+      var caseInTitle = "";
       var compare = function (expected, label) {
+        if (caseInTitle) {
+          var ta = raw.indexOf(caseInTitle);
+          if (ta >= 0 && block.styles.slice(p.start + ta, p.start + ta + caseInTitle.length).some(function (s) { return s.i; })) {
+            expected = expected.reduce(function (o, x) {
+              return o.concat(norm1(x.t) === caseInTitle ? segsFromActual(caseInTitle, block.styles.slice(p.start + ta)) : [x]);
+            }, []);
+          }
+        }
+        if (/\(/.test(toPlain(expected))) expected = keepParenStyles(expected, raw, block.styles.slice(p.start, p.end));
         var exp = toPlain(expected);
         var end = p.end;
         // The sentence's final period belongs to citations ending in an abbreviation ("Id.", "et seq.").
         if (/\.$/.test(exp) && !/\.$/.test(raw) && t[end] === ".") end++;
         var actual = t.slice(p.start, end);
-        if (squash(actual) !== squash(exp)) {
+        var same = squash(actual) === squash(exp) || (mode === "court" && squash(closeReporters(actual)) === squash(closeReporters(exp)));
+        if (!same) {
           addIssue(block, p.start, end, "format", { suggested: expected, messages: label || [] });
           return;
         }
         var probs = typefaceProblems(actual, block.styles.slice(p.start, end), expected);
         if (probs && probs.length) addIssue(block, p.start, end, "typeface", { suggested: expected, messages: probs });
       };
+
+      // A short form too far from the last cite: suggests the full citation with the new page. True if flagged.
+      var flagFar = function (id, hit, pin, note) {
+        if (!hit || !tooFar(id, block)) return false; // never cited in full is a different problem
+        var blankPin = /^(_+|\[page\])$/.test(pin || "");
+        var sugg = null;
+        if (hit && hit.data) {
+          var d = {}; Object.keys(hit.data).forEach(function (f) { d[f] = hit.data[f]; });
+          d.pin = blankPin ? "" : pin || "";
+          d.parenthetical = note || "";
+          sugg = full(hit.type, d, mode, { signal: sigCanon, period: false });
+        }
+        addIssue(block, p.start, p.end, "order", { suggested: sugg, messages: [farMessage("case", id, "10.9(a)")].concat(blankPin ? ["Also fill in the page you're citing."] : []) });
+        return true;
+      };
+      // One party's name is italic; both parties' names are set as in a full cite (Rule 10.9(a)(i)).
+      var shortName = function (n) { return / v\. /.test(n) ? nameSegs(clean(n), mode) : [seg(clean(n), "i")]; };
 
       var m;
       // Id.
@@ -1132,6 +1383,7 @@
           if (!any) addIssue(block, p.start, p.end, "order", { messages: ["Id. appears before any citation, so it has nothing to refer to."] });
           else if (lastSentenceCount > 1) addIssue(block, p.start, p.end, "order", { messages: ["Id. follows a citation sentence with more than one source, so it's unclear which one it means (Rule 4.1). Use a short form instead."] });
         }
+        cited(k === 0 && lastSentenceCount > 1 ? null : lastAuth, block);
         return true;
       }
       // supra
@@ -1139,6 +1391,9 @@
         var caseHit = findCase(m[1]);
         if (caseHit) {
           var at = clean(m[2]).replace(/^,\s*/, "");
+          var supraFar = flagFar(caseHit.vr, caseHit, normPin(at.replace(/^at\s+/, "")));
+          cited(caseHit.vr, block);
+          if (supraFar) return true;
           if (/^at\s+\S/.test(at)) {
             addIssue(block, p.start, p.end, "format", { suggested: segsFor([seg(clean(m[1]), "i"), seg(", " + caseHit.vr + " " + at)]),
               messages: ["Cases can't be cited with supra. Use the case's short form (Rule 10.9)."] });
@@ -1148,49 +1403,91 @@
           return true;
         }
         compare(segsFor([seg(clean(m[1]) + ", "), seg("supra", "i"), seg(m[2])]));
+        lastAuth = null;
         return true;
       }
       // Incomplete short form: "Riley at 386" for a case already cited in full
       if ((m = rest.match(/^(.+?),?\s+at\s+(\*?\d[\d\-–]*(?:\s*n\.\s*\d+)?)$/)) && !/\d/.test(m[1])) {
         var hit = findCase(m[1]);
         if (!hit) return false;
+        var bareFar = flagFar(hit.vr, hit, normPin(m[2]));
+        cited(hit.vr, block);
+        if (bareFar) return true;
         addIssue(block, p.start, p.end, "format", { suggested: segsFor([seg(clean(m[1]), "i"), seg(", " + hit.vr + " at " + normPin(m[2]))]),
           messages: ["A case's short form needs the volume and reporter (Rule 10.9)."] });
         return true;
       }
       // Short case form: Name, 123 F.3d at 460
-      if ((m = rest.match(new RegExp("^(.+?),\\s+(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+at\\s+(\\*?\\d[\\d\\-–]*(?:\\s*nn?\\.\\s*\\d+)?|_{2,}|\\[page\\])(?:\\s*\\(([^()]*)\\))?$"))) && looksLikeParty(m[1].replace(/\s+v\.\s+/, " "))) {
+      if ((m = rest.match(new RegExp("^(.+?),\\s+(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+at\\s+(\\*?\\d[\\d\\-–]*(?:\\s*nn?\\.\\s*\\d+)?" + MORE_PINS + "|_{2,}|\\[page\\])(?:\\s*\\(([^()]*)\\))?$"))) && looksLikeParty(m[1].replace(/\s+v\.\s+/, " "))) {
         var art = findArticle(m[2], m[3]);
         if (art || (JOURNAL_RE.test(m[3]) && !seenCases.some(function (c) { return c.vr === m[2] + " " + fixReporter(m[3]); }))) {
           var who = art ? art.author : clean(m[1]);
           var noteRef = mode === "review" ? " note " + (art && art.footnote ? art.footnote : "[n]") : "";
+          lastAuth = null;
           addIssue(block, p.start, p.end, "format", { suggested: segsFor([seg(who + ", "), seg("supra", "i"), seg(noteRef + ", at " + normPin(m[4]))]),
             messages: ["Articles take a supra short form, not the volume and journal (Rule 16.9)."] });
           return true;
         }
         var vr = m[2] + " " + fixReporter(m[3]);
         var blank = /^(_+|\[page\])$/.test(m[4]);
-        compare(segsFor([seg(clean(m[1]), "i"), seg(", " + vr + " at " + (blank ? m[4] : normPin(m[4])) + (m[5] ? " (" + clean(m[5]) + ")" : ""))]));
+        var isFar = flagFar(vr, caseByVr(vr), normPin(m[4]), m[5] && clean(m[5]));
+        cited(vr, block);
+        if (isFar) return true;
+        compare(segsFor(shortName(m[1]).concat([seg(", " + vr + " at " + (blank ? m[4] : normPin(m[4])) + (m[5] ? " (" + clean(m[5]) + ")" : ""))])));
         if (blank) addIssue(block, p.start, p.end, "incomplete", { messages: ["Fill in the page you're citing."] });
         if (!seenCases.some(function (c) { return c.vr === vr; })) {
           addIssue(block, p.start, p.end, "order", { messages: [NO_FULL_CITE] });
         }
         return true;
       }
-      // Short form missing "at": "Cox, 607 U.S. 583" after the case was cited in full
+      // The same without a name: "343 U.S. at 585"
+      if ((m = rest.match(new RegExp("^(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+at\\s+(\\*?\\d[\\d\\-–]*(?:\\s*nn?\\.\\s*\\d+)?" + MORE_PINS + ")(?:\\s*\\(([^()]*)\\))?$")))) {
+        var vr3 = m[1] + " " + fixReporter(m[2]), known = caseByVr(vr3);
+        if (!known) return false;
+        var farBare = flagFar(vr3, known, normPin(m[3]), m[4] && clean(m[4]));
+        cited(vr3, block);
+        if (!farBare) compare(segsFor([seg(vr3 + " at " + normPin(m[3]) + (m[4] ? " (" + clean(m[4]) + ")" : ""))]));
+        return true;
+      }
+      // "Cox, 607 U.S. 583" after the full cite: in law reviews, the short form for a whole decision (Rule 10.9(a)(i)).
+      // Short forms in court documents always have "at" and a page (Bluepages B10.2).
       if ((m = rest.match(new RegExp("^([^,]+?),\\s+(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+(\\d+)(?:\\s*\\(([^()]*)\\))?$"))) && !/\sv\.?\s/.test(m[1]) && !/\d{4}/.test(m[5] || "")) {
         var vr2 = m[2] + " " + fixReporter(m[3]);
-        var prior = seenCases.filter(function (c) { return c.vr === vr2 && String(c.page) === m[4]; })[0];
+        var prior = caseByVr(vr2, m[4]);
         if (prior) {
-          var extra = m[5] && /\bJJ?\.|dissent|concurr|plurality|opinion/i.test(m[5]) ? " (" + clean(m[5]) + ")" : "";
-          addIssue(block, p.start, p.end, "incomplete", { messages: ["A short form needs \u201cat\u201d and the page you're citing: " + clean(m[1]) + ", " + vr2 + " at [page]" + extra + " (Rule 10.9)."] });
+          var note = m[5] ? clean(m[5]) : "";
+          var farWhole = flagFar(vr2, prior, "", note);
+          cited(vr2, block);
+          if (farWhole) return true;
+          if (mode === "review") {
+            compare(segsFor([seg(clean(m[1]), "i"), seg(", " + vr2 + " " + m[4] + (note ? " (" + note + ")" : ""))]));
+          } else {
+            addIssue(block, p.start, p.end, "incomplete", { messages: ["In a court document, a short form needs “at” and the page you're citing: " + clean(m[1]) + ", " + vr2 + " at [page] (Bluepages B10.2)."] });
+          }
           return true;
         }
       }
+      // A section on its own, "§ 1983", after the statute or regulation was cited
+      if ((m = rest.match(/^§+\s*(\d[\w.:\-–]*(?:\([^()\s]+\))*)(?:\s*\(([^()]*)\))?$/))) {
+        var known2 = seenSections[baseSection(m[1])];
+        if (!known2) return false;
+        var sid = "§ " + baseSection(m[1]), isReg = known2.type === "regulation";
+        if (tooFar(sid, block)) {
+          var sd = {}; Object.keys(known2.data).forEach(function (f) { sd[f] = known2.data[f]; });
+          sd.section = m[1]; sd.parenthetical = m[2] || "";
+          addIssue(block, p.start, p.end, "order", { suggested: full(known2.type, sd, mode, { signal: sigCanon, period: false }),
+            messages: [farMessage(isReg ? "regulation" : "statute", sid, isReg ? "14.6(c)" : "12.10(b)") + (isReg ? " If this is still the same general discussion of the regulation, you can ignore this." : "")] });
+        }
+        cited(sid, block);
+        return true;
+      }
       // Short Westlaw / Lexis form: Name, 2019 WL 1234567, at *4
-      if ((m = rest.match(/^(.+?),\s+(\d{4})\s+(WL|U\.S\.\s*(?:Dist\.|App\.)?\s*LEXIS|[A-Z][A-Za-z. ]*LEXIS)\s+(\d+)(?:,\s+at\s+(\*?\s*\d[\d\-–*]*|_{2,}))?$/))) {
+      if ((m = rest.match(/^(.+?),\s+(\d{4})\s+(WL|LX|BL|U\.S\.\s*(?:Dist\.|App\.)?\s*LEXIS|[A-Z][A-Za-z. ]*LEXIS)\s+(\d+)(?:,\s+at\s+(\*?\s*\d[\d\-–*]*|_{2,}))?$/))) {
         var db = m[2] + " " + clean(m[3]) + " " + m[4];
         var blank2 = /^_+$/.test(m[5] || "");
+        var farDb = flagFar(db, caseByVr(db), m[5] ? (blank2 ? m[5] : starPin(m[5].replace(/\s/g, ""))) : "");
+        cited(db, block);
+        if (farDb) return true;
         compare(segsFor([seg(clean(m[1]), "i"), seg(", " + db + (m[5] ? ", at " + (blank2 ? m[5] : starPin(m[5].replace(/\s/g, ""))) : ""))]));
         if (blank2) addIssue(block, p.start, p.end, "incomplete", { messages: ["Fill in the page you're citing."] });
         if (!seenCases.some(function (c) { return c.vr === db; })) {
@@ -1201,7 +1498,23 @@
       // Full citation
       var r = parseFullPiece(rest);
       if (!r) return false;
+      if (r.type === "statute" && r.typed) { // a properly written U.S.C.A. or U.S.C.S. cite, or a year, is allowed (Rule 12.3)
+        r.data.code = r.typed.code;
+        r.data.publisher = r.typed.code === "U.S.C.A." ? "West" : r.typed.code === "U.S.C.S." ? "LexisNexis" : "";
+        r.data.year = r.typed.year;
+        r.notes = r.notes.filter(function (n) { return !/^Changed U\.S\.C\./.test(n); });
+      }
+      var sameSection = null;
+      if (r.type === "statute" || r.type === "regulation") {
+        var secId = "§ " + baseSection(r.data.section), was = seenSections[baseSection(r.data.section)];
+        // After a full cite, a nearby cite of the same section can leave out the year (Rules 12.10(b), 14.6(c)).
+        if (was && was.data.code === r.data.code && String(was.data.title || "") === String(r.data.title || "") && !tooFar(secId, block)) sameSection = was;
+        if (sameSection && !r.data.year) delete r.missing.year;
+        if (!was || r.data.year || !sameSection) seenSections[baseSection(r.data.section)] = { type: r.type, data: r.data };
+        cited(secId, block);
+      } else if (r.type !== "case" && r.type !== "unreported") lastAuth = null;
       if (r.type === "article") {
+        if (/ v\. /.test(r.data.title)) caseInTitle = norm1(r.data.title);
         var key = articleKey(r.data.title);
         if (r.data.year) {
           seenArticles.push({ key: key, author: authorShort(r.data.authors), footnote: block.footnote || 0,
@@ -1258,16 +1571,40 @@
           }
         }
         var names = [caseShortName(r.data), abbreviateParty(r.data.party1), abbreviateParty(r.data.party2)];
-        seenCases.push({ vr: r.data.volume + " " + r.data.reporter, page: r.data.page, block: block, footnote: block.footnote || 0, names: names });
+        seenCases.push({ vr: r.data.volume + " " + r.data.reporter, page: r.data.page, block: block, footnote: block.footnote || 0, names: names, type: "case", data: r.data });
         // Subsequent history ("aff'd, 676 F.3d 19 (2d Cir. 2012)") can be short-cited too.
         var hre = new RegExp("(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+(\\d+)", "g"), hm;
         while ((hm = hre.exec(r.data.history || ""))) {
-          seenCases.push({ vr: hm[1] + " " + fixReporter(clean(hm[2])), page: hm[3], block: block, footnote: block.footnote || 0, names: names });
+          var hvr = hm[1] + " " + fixReporter(clean(hm[2]));
+          seenCases.push({ vr: hvr, page: hm[3], block: block, footnote: block.footnote || 0, names: names });
+          cited(hvr, block);
         }
+        cited(r.data.volume + " " + r.data.reporter, block);
       } else if (r.type === "unreported") {
-        seenCases.push({ vr: r.data.dbYear + " " + r.data.database + " " + r.data.dbNumber, names: [caseShortName(r.data), abbreviateParty(r.data.party1), abbreviateParty(r.data.party2)] });
+        cited(r.data.dbYear + " " + r.data.database + " " + r.data.dbNumber, block);
+        seenCases.push({ type: "unreported", data: r.data, vr: r.data.dbYear + " " + r.data.database + " " + r.data.dbNumber, names: [caseShortName(r.data), abbreviateParty(r.data.party1), abbreviateParty(r.data.party2)] });
       }
       return true;
+    }
+
+    // Citations inside ordinary sentences aren't checked, but they still count as citing the source.
+    function noteProse(block, text) {
+      var re = new RegExp("(^|[^\\w.])(\\d{1,4})\\s+(" + REPORTER_TOKEN + ")\\s+(at\\s+)?(\\d{1,5})([^;]{0,60}?\\(([^()]*\\d{4})\\))?", "g"), m, last = null;
+      while ((m = re.exec(text))) {
+        var vr = m[2] + " " + fixReporter(clean(m[3]));
+        if (!m[4] && m[6] && !caseByVr(vr, m[5])) seenCases.push({ vr: vr, page: m[5], inProse: true, block: null, footnote: 0, names: [] });
+        if (caseByVr(vr)) { last = vr; if (block.footnote) lastCited[vr] = block.footnote; }
+      }
+      var db = /(\d{4}) (WL|LX|BL|[A-Z][A-Za-z. ]*LEXIS) (\d+)/g;
+      while ((m = db.exec(text))) {
+        var id = m[1] + " " + m[2] + " " + m[3];
+        if (/No\. /.test(text.slice(0, m.index)) && !caseByVr(id)) seenCases.push({ vr: id, inProse: true, names: [] });
+        if (block.footnote) lastCited[id] = block.footnote;
+        last = id;
+      }
+      var sec = /§+\s*(\d[\w.:\-–]*)/g;
+      while ((m = sec.exec(text))) if (seenSections[baseSection(m[1])] && block.footnote) lastCited["§ " + baseSection(m[1])] = block.footnote;
+      return last;
     }
 
     function checkBlock(block) {
@@ -1288,26 +1625,81 @@
       events.forEach(function (ev) {
         if (ev.ref) { ev.ref.blocks.forEach(checkBlock); return; }
         var pieces = splitPieces(t, ev.sentence.start, ev.sentence.end);
-        if (!pieces.length) return;
+        var sentence = t.slice(ev.sentence.start, ev.sentence.end);
+        if (!pieces.length) { noteProse(block, sentence); return; }
         // A citation sentence starts with a citation; otherwise it's ordinary prose and is skipped.
         var count = 0;
         for (var k = 0; k < pieces.length; k++) {
           var ok = checkPiece(block, pieces[k], k);
+          if (k === 0 && !ok && block.scope === "footnote" && pieces.length > 1) continue; // a source it can't read, then others it may
           if (k === 0 && !ok) {
             // A footnote that opens with something the checker can't read is probably a citation
             // it doesn't know, so a following Id. may refer to it.
             if (block.scope === "footnote" && ev.sentence.start === firstSentenceStart) lastSentenceCount = 0;
+            var inProse = noteProse(block, sentence);
+            if (inProse || block.scope === "footnote") lastAuth = inProse;
             return;
           }
-          if (ok) { count++; checked++; }
+          if (ok) { count++; checked++; } else lastAuth = noteProse(block, t.slice(pieces[k].start, pieces[k].end));
         }
+        noteProse(block, sentence);
+        if (!count) { if (block.scope === "footnote" && ev.sentence.start === firstSentenceStart) lastSentenceCount = 0; return; }
         any = true;
-        lastSentenceCount = count;
+        lastSentenceCount = block.scope === "footnote" ? pieces.length : count;
       });
     }
 
     blocks.forEach(checkBlock);
     return { issues: issues, checked: checked };
+  }
+
+  // A copy of the document with the given fixes made. spans lists where each fix landed.
+  function withFixes(blocks, fixes, spans) {
+    return blocks.map(function copy(b) {
+      var mine = fixes.filter(function (x) { return x.block === b; }).sort(function (a, c) { return a.start - c.start; });
+      var nb = {}; Object.keys(b).forEach(function (k) { nb[k] = b[k]; });
+      var text = "", styles = [], at = 0, moves = [];
+      mine.forEach(function (x) {
+        text += b.text.slice(at, x.start); styles = styles.concat(b.styles.slice(at, x.start));
+        var from = text.length;
+        charStyles(x.suggested).forEach(function (c) { text += c.c; styles.push({ i: c.s === "i", sc: c.s === "sc" }); });
+        spans.push({ issue: x, block: nb, start: from, end: text.length });
+        at = x.end;
+        moves.push({ after: x.end, by: text.length - x.end });
+      });
+      nb.text = text + b.text.slice(at);
+      nb.styles = styles.concat(b.styles.slice(at));
+      nb.refs = (b.refs || []).map(function (r) {
+        var by = 0; moves.forEach(function (m) { if (r.offset >= m.after) by = m.by; });
+        return { offset: r.offset + by, blocks: r.blocks.map(copy) };
+      });
+      return nb;
+    });
+  }
+
+  // Checks the document, then checks its own work: the suggested fixes are made in a copy, which goes through
+  // every rule again. A fix the rules would still flag isn't offered; the problem stays listed to check by hand.
+  function checkDocument(blocks, mode) {
+    var res = checkOnce(blocks, mode), withheld = 0;
+    [["format", "typeface"], ["order"]].forEach(function (kinds) {
+      var fixes = res.issues.filter(function (x) { return x.suggested && kinds.indexOf(x.kind) >= 0; });
+      // one fix per citation in each copy
+      fixes = fixes.filter(function (x, i) { return !fixes.slice(0, i).some(function (y) { return y.block === x.block && y.start < x.end && x.start < y.end; }); });
+      if (!fixes.length) return;
+      var spans = [], again = checkOnce(withFixes(blocks, fixes, spans), mode);
+      spans.forEach(function (sp) {
+        var bad = again.issues.some(function (y) {
+          return (y.kind === "format" || y.kind === "typeface") && y.block === sp.block && y.start < sp.end && sp.start < y.end;
+        });
+        if (!bad) return;
+        withheld++;
+        sp.issue.suggested = null;
+        sp.issue.messages.push("The suggested fix didn't pass the second check, so look this one up in the Bluebook.");
+      });
+    });
+    res.issues.forEach(function (x) { delete x.block; });
+    res.withheld = withheld;
+    return res;
   }
 
   // ---------- Output helpers ----------
@@ -1347,7 +1739,7 @@
   }
 
   // Bump whenever the checker's rules change: progress counts saved under another version are reset.
-  var VERSION = "2026.12.11-4";
+  var VERSION = "2026.12.12-4";
 
   var api = {
     VERSION: VERSION,

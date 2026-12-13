@@ -589,6 +589,9 @@
   }
 
   function fixIssue(issue) {
+    var marked = laterFor(issue);
+    // A highlighted citation is fixed, so take its highlight off first; the new text then comes in clean.
+    if (marked) { unmark([marked]).then(function () { fixIssue(issue); }, function () {}); return; }
     var track = $("trackFixes").checked && Office.context.requirements.isSetSupported("WordApi", "1.4");
     Word.run(function (ctx) {
       var prev = null;
@@ -610,6 +613,146 @@
       status("status3", "Fixed.", "ok");
       return runCheck();
     }).catch(function (e) { status("status3", "Couldn't fix it: " + (e.message || e), "err"); });
+  }
+
+  // ----- Come back later: highlighted citations -----
+  // Each one is wrapped in an invisible content control tagged "bbc-later-…", so it can be found again after
+  // edits, in the main text or a footnote, without touching highlights the writer made.
+  var LATER = "bbc-later-", YELLOW = "#FFFF00";
+  var later = { items: [] };   // { tag, text, footnote, old, key }
+
+  function saveLater() {
+    Office.context.document.settings.set("bluebookLater", later.items);
+    Office.context.document.settings.saveAsync(function () {});
+  }
+  function loadLater() {
+    if (!inWord) return;
+    later.items = Office.context.document.settings.get("bluebookLater") || [];
+  }
+
+  // Runs work with Track Changes off, so highlighting isn't recorded as an edit, then puts the setting back.
+  function untracked(ctx, work) {
+    if (!Office.context.requirements.isSetSupported("WordApi", "1.4")) return work();
+    ctx.document.load("changeTrackingMode");
+    return ctx.sync().then(function () {
+      var prev = ctx.document.changeTrackingMode;
+      if (prev === "Off") return work();
+      ctx.document.changeTrackingMode = "Off";
+      var restore = function () { ctx.document.changeTrackingMode = prev; return ctx.sync(); };
+      return work().then(function (v) { return restore().then(function () { return v; }); },
+        function (e) { return restore().then(function () { throw e; }); });
+    });
+  }
+
+  // Wraps a range, remembers its old highlight, and turns it yellow. Returns the new list entry.
+  function markRange(ctx, range, info) {
+    range.load("text,font/highlightColor");
+    var parent = range.parentContentControlOrNullObject;
+    parent.load("tag");
+    var ox;
+    return ctx.sync().then(function () {
+      if (!range.text.trim()) throw new Error("Select a citation in your document first.");
+      if (/[\r\n]/.test(range.text.trim())) throw new Error("Select one citation at a time, within one paragraph.");
+      if (!parent.isNullObject && (parent.tag || "").indexOf(LATER) === 0) throw new Error("That citation is already highlighted.");
+      if (range.font.highlightColor) return;
+      ox = range.getOoxml(); // Word reports a mix of highlights as blank, so look at the text itself
+      return ctx.sync();
+    }).then(function () {
+      if (ox && /<w:highlight\b(?![^>]*"none")/.test(ox.value)) throw new Error("Part of that text already has your own highlight, so it was left alone. Select a part without one.");
+      var item = { tag: LATER + Date.now(), text: range.text.trim().slice(0, 240), footnote: info.footnote || null, old: range.font.highlightColor || null, key: info.key || null };
+      return untracked(ctx, function () {
+        var cc = range.insertContentControl();
+        cc.tag = item.tag;
+        cc.title = "Come back later";
+        cc.appearance = "Hidden";
+        cc.font.highlightColor = YELLOW;
+        return ctx.sync();
+      }).then(function () {
+        later.items.push(item); saveLater(); renderCheck();
+        status("status4", "Highlighted.", "ok");
+        return item;
+      });
+    });
+  }
+  // Looks for a highlighted citation inside the footnotes. Gives { n, cc } or null.
+  function findInNotes(ctx, tag) {
+    if (!Office.context.requirements.isSetSupported("WordApi", "1.5")) return Promise.resolve(null);
+    var notes = ctx.document.body.footnotes;
+    notes.load("items");
+    return ctx.sync().then(function () {
+      var hits = notes.items.map(function (n) { var c = n.body.contentControls.getByTag(tag); c.load("items"); return c; });
+      return ctx.sync().then(function () {
+        for (var i = 0; i < hits.length; i++) if (hits[i].items[0]) return { n: i + 1, cc: hits[i].items[0] };
+        return null;
+      });
+    });
+  }
+  function markSelection() {
+    if (!inWord) { status("status4", "Open this panel inside Word to highlight citations.", "err"); return; }
+    Word.run(function (ctx) { return markRange(ctx, ctx.document.getSelection(), {}); }).then(function (item) {
+      // The footnote number is only a label, so a failure here doesn't matter.
+      return Word.run(function (ctx) { return findInNotes(ctx, item.tag); }).then(function (hit) {
+        if (hit) { item.footnote = hit.n; saveLater(); renderCheck(); }
+      }).catch(function () {});
+    }, function (e) { status("status4", e.message || String(e), "err"); });
+  }
+  function markIssue(issue) {
+    if (!inWord) { status("status3", "Open this panel inside Word to highlight citations.", "err"); return; }
+    Word.run(function (ctx) {
+      return locate(ctx, issue).then(function (r) { return markRange(ctx, r, { footnote: issue.footnote, key: issue.key }); });
+    }).catch(function (e) { status("status3", "Couldn't highlight it: " + (e.message || e), "err"); });
+  }
+  function findLater(ctx, tag) {
+    var cc = ctx.document.contentControls.getByTag(tag);
+    cc.load("items");
+    return ctx.sync().then(function () {
+      if (cc.items[0]) return cc.items[0];
+      return findInNotes(ctx, tag).then(function (hit) { return hit && hit.cc; });
+    });
+  }
+  function goToLater(item) {
+    Word.run(function (ctx) {
+      return findLater(ctx, item.tag).then(function (cc) {
+        if (!cc) throw new Error("That citation is no longer in the document. Click Done to take it off the list.");
+        cc.getRange("Content").select();
+        return ctx.sync();
+      });
+    }).catch(function (e) { status("status4", e.message || String(e), "err"); });
+  }
+  // Puts back the old highlight and removes the wrapper, keeping the text.
+  function unmark(items) {
+    return Word.run(function (ctx) {
+      return untracked(ctx, function () {
+      var chain = Promise.resolve();
+      items.forEach(function (item) {
+        chain = chain.then(function () { return findLater(ctx, item.tag); }).then(function (cc) {
+          if (!cc) return;
+          cc.font.highlightColor = item.old;
+          cc.delete(true);
+          return ctx.sync();
+        });
+      });
+      return chain;
+      });
+    }).then(function () {
+      later.items = later.items.filter(function (x) { return items.indexOf(x) < 0; });
+      saveLater(); renderCheck();
+    }).catch(function (e) { status("status4", "Couldn't remove the highlight: " + (e.message || e), "err"); throw e; });
+  }
+  function laterFor(issue) { 
+    return later.items.filter(function (x) {
+      return (x.key && x.key === issue.key) || !!x.footnote && x.footnote === issue.footnote && x.text === issue.original.trim().slice(0, 240);
+    })[0];
+  }
+
+  function renderLater() {
+    $("laterHint").hidden = later.items.length > 0;
+    $("laterClear").hidden = later.items.length < 2;
+    $("laterList").innerHTML = later.items.map(function (x, i) {
+      return '<div class="later-item" data-i="' + i + '"><div class="cite">' + escAttr(x.text) + '</div><div class="btns"><span class="where">' +
+        (x.footnote ? "Footnote " + x.footnote : "") + '</span><button class="btn small" data-act="go">Go to</button>' +
+        '<button class="btn small" data-act="done" title="Remove the highlight and take it off this list">Done</button></div></div>';
+    }).join("");
   }
 
   // ----- progress across checks -----
@@ -648,9 +791,18 @@
     check.busy = true;
     $("checkBtn").disabled = true;
     if (!check.blocks) status("status3", "Checking…");
-    return readDocument().then(function (blocks) {
-      check.blocks = blocks;
-      var res = B.checkDocument(blocks, state.mode);
+    // Each pass reads the document fresh from Word. If two passes disagree (say, you were typing), it checks once more.
+    var pass = function () {
+      return readDocument().then(function (blocks) {
+        var res = B.checkDocument(blocks, state.mode);
+        return { blocks: blocks, res: res, print: res.checked + JSON.stringify(res.issues.map(function (x) { return [x.key, x.footnote, x.para, x.start]; })) };
+      });
+    };
+    return pass().then(function (one) {
+      return pass().then(function (two) { return one.print === two.print ? two : pass(); });
+    }).then(function (last) {
+      check.blocks = last.blocks;
+      var res = last.res;
       check.issues = res.issues;
       check.checked = res.checked;
       mergeBaseline(res.issues);
@@ -702,7 +854,7 @@
     $("progPct").textContent = total ? pct + "%" : "";
     prog.classList.toggle("done", fixed.length === total);
     $("progLabel").textContent = !total ? "No problems found" : fixed.length === total ? "All " + total + " flagged problems fixed" : fixed.length + " of " + total + " problems fixed";
-    $("progSub").textContent = "Checked " + check.checked + " citation" + (check.checked === 1 ? "" : "s") +
+    $("progSub").textContent = "Checked " + check.checked + " citation" + (check.checked === 1 ? "" : "s") + " twice" +
       (ignored.length ? " · " + ignored.length + " ignored" : "") + " · updates as you edit";
 
     var open = check.issues.filter(function (x) { return base[x.key] && base[x.key].status === "open"; });
@@ -730,9 +882,12 @@
         '<div class="btns">' +
         (x.suggested ? '<button class="btn small good" data-act="fix">Fix</button>' : "") +
         '<button class="btn small" data-act="goto">Go to</button>' +
+        (laterFor(x) ? '<button class="btn small mark on" data-act="unmark" title="Remove the yellow highlight">Highlighted</button>' :
+          '<button class="btn small mark" data-act="mark" title="Highlight it in yellow and come back later">Highlight</button>') +
         '<span class="spacer"></span><button class="btn small ghost" data-act="ignore">Ignore</button></div></div>';
     }).join("");
 
+    renderLater();
     var fw = $("fixedWrap");
     fw.hidden = !fixed.length;
     $("fixedToggle").textContent = (check.showFixed ? "Hide" : "Show") + " fixed (" + fixed.length + ")";
@@ -747,6 +902,8 @@
     if (!issue) return;
     if (btn.dataset.act === "goto") goTo(issue);
     else if (btn.dataset.act === "fix") fixIssue(issue);
+    else if (btn.dataset.act === "mark") markIssue(issue);
+    else if (btn.dataset.act === "unmark") unmark([laterFor(issue)]).catch(function () {});
     else if (btn.dataset.act === "ignore") {
       check.baseline[issue.key].status = "ignored";
       saveCheck(); renderCheck();
@@ -813,9 +970,19 @@
       var c = e.target.closest(".chip"); if (!c) return;
       check.filter = c.dataset.kind || null; renderCheck();
     });
+    $("markSelBtn").addEventListener("mousedown", function (e) { e.preventDefault(); });
+    $("markSelBtn").addEventListener("click", markSelection);
+    $("laterClear").addEventListener("click", function () { unmark(later.items.slice()).catch(function () {}); });
+    $("laterList").addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-act]"); if (!b) return;
+      var item = later.items[+b.closest(".later-item").dataset.i];
+      if (b.dataset.act === "go") goToLater(item); else unmark([item]).catch(function () {});
+    });
     $("fixedToggle").addEventListener("click", function () { check.showFixed = !check.showFixed; renderCheck(); });
     if (!inWord) $("checkBtn").title = "Open this panel inside Word to check a document.";
     loadCheck();
+    loadLater();
+    renderLater();
     loadStore();
     renderFields();
     renderCited();
